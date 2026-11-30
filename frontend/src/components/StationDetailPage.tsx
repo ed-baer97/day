@@ -231,8 +231,75 @@ export default function StationDetailPage({
           shelly: null,
         }));
 
+  const stationSections = (
+    <>
+      <button
+        type="button"
+        className={tab === "overview" ? "active" : ""}
+        aria-current={tab === "overview" ? "page" : undefined}
+        onClick={() => setTab("overview")}
+      >
+        <span className="admin-nav-label">Аналитика</span>
+        <small>График и паспорт</small>
+      </button>
+      <button
+        type="button"
+        className={tab === "pumps" ? "active" : ""}
+        aria-current={tab === "pumps" ? "page" : undefined}
+        onClick={() => setTab("pumps")}
+      >
+        <span className="admin-nav-label">
+          Колонки
+          {showColumns ? <em>{columnReport?.columnCount ?? colCount}</em> : null}
+        </span>
+        <small>Отпуск по ТРК</small>
+      </button>
+      <button
+        type="button"
+        className={tab === "tanks" ? "active" : ""}
+        aria-current={tab === "tanks" ? "page" : undefined}
+        onClick={() => setTab("tanks")}
+      >
+        <span className="admin-nav-label">
+          Резервуары
+          <em>{totalTanksCount}</em>
+        </span>
+        <small>Датчики и уровень</small>
+      </button>
+      <button
+        type="button"
+        className={tab === "history" ? "active" : ""}
+        aria-current={tab === "history" ? "page" : undefined}
+        onClick={() => setTab("history")}
+      >
+        <span className="admin-nav-label">
+          Журнал
+          {discrepancyEvents.length > 0 ? <em>{discrepancyEvents.length}</em> : null}
+        </span>
+        <small>Замеры и сверка</small>
+      </button>
+      {canSeeStaffAndShifts ? (
+        <button
+          type="button"
+          className={tab === "staff" ? "active" : ""}
+          aria-current={tab === "staff" ? "page" : undefined}
+          onClick={() => setTab("staff")}
+        >
+          <span className="admin-nav-label">
+            Смены
+            {shifts.length > 0 ? <em>{shifts.length}</em> : null}
+          </span>
+          <small>Кассиры и отчёты</small>
+        </button>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="dash">
+      <nav className="station-tab-nav admin-nav" aria-label="Разделы заправки">
+        {stationSections}
+      </nav>
       <div className="st-detail-nav">
         <div className="st-detail-nav-main">
           {onBack && !(owner && stations.length < 2) ? (
@@ -387,67 +454,9 @@ export default function StationDetailPage({
       </div>
 
       <div className={sectionNavExternal ? "admin-shell station-tabs-external" : "admin-shell"}>
-        <nav className="admin-nav" aria-label="Разделы заправки">
+        <nav className="admin-nav station-page-nav" aria-label="Разделы заправки">
           <p className="kicker">Заправка</p>
-          <button
-            type="button"
-            className={tab === "overview" ? "active" : ""}
-            aria-current={tab === "overview" ? "page" : undefined}
-            onClick={() => setTab("overview")}
-          >
-            <span className="admin-nav-label">Аналитика</span>
-            <small>График и паспорт</small>
-          </button>
-          <button
-            type="button"
-            className={tab === "pumps" ? "active" : ""}
-            aria-current={tab === "pumps" ? "page" : undefined}
-            onClick={() => setTab("pumps")}
-          >
-            <span className="admin-nav-label">
-              Колонки
-              {showColumns ? <em>{columnReport?.columnCount ?? colCount}</em> : null}
-            </span>
-            <small>Отпуск по ТРК</small>
-          </button>
-          <button
-            type="button"
-            className={tab === "tanks" ? "active" : ""}
-            aria-current={tab === "tanks" ? "page" : undefined}
-            onClick={() => setTab("tanks")}
-          >
-            <span className="admin-nav-label">
-              Резервуары
-              <em>{totalTanksCount}</em>
-            </span>
-            <small>Датчики и уровень</small>
-          </button>
-          <button
-            type="button"
-            className={tab === "history" ? "active" : ""}
-            aria-current={tab === "history" ? "page" : undefined}
-            onClick={() => setTab("history")}
-          >
-            <span className="admin-nav-label">
-              Журнал
-              {discrepancyEvents.length > 0 ? <em>{discrepancyEvents.length}</em> : null}
-            </span>
-            <small>Замеры и сверка</small>
-          </button>
-          {canSeeStaffAndShifts ? (
-            <button
-              type="button"
-              className={tab === "staff" ? "active" : ""}
-              aria-current={tab === "staff" ? "page" : undefined}
-              onClick={() => setTab("staff")}
-            >
-              <span className="admin-nav-label">
-                Смены
-                {shifts.length > 0 ? <em>{shifts.length}</em> : null}
-              </span>
-              <small>Кассиры и отчёты</small>
-            </button>
-          ) : null}
+          {stationSections}
         </nav>
         <div className="admin-main">
 

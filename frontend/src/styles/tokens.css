@@ -275,3 +275,20 @@ select {
     display: none;
   }
 }
+
+.station-tab-nav {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .station-tab-nav.admin-nav {
+    display: flex;
+    margin-bottom: 12px;
+  }
+  .admin-shell > .station-page-nav {
+    display: none;
+  }
+  .admin-shell.station-tabs-external {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
