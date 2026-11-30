@@ -476,14 +476,14 @@ export default function CashierPage() {
         </section>
 
         <section className="dash-card no-print">
-          <div className="card-head-inline" style={{ marginBottom: 12 }}>
-            <div>
+          <div className="card-head-inline cashier-tank-head" style={{ marginBottom: 12 }}>
+            <div className="cashier-tank-copy">
               <h3 style={{ margin: 0 }}>Объём в цистерне</h3>
               <p className="dash-muted" style={{ margin: "4px 0 0" }}>
                 Текущие показания датчиков резервуаров АГЗС.
               </p>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="cashier-tank-actions">
               {gasEmpty || (tankTotals.rawFill != null && tankTotals.rawFill <= 1) ? (
                 <button
                   type="button"

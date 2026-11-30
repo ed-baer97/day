@@ -974,6 +974,20 @@
   flex-direction: column;
   gap: 18px;
 }
+.cashier-tank-head {
+  align-items: flex-start;
+}
+.cashier-tank-copy {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+.cashier-tank-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
 
 .shift-banner {
   border-color: rgba(46, 196, 182, 0.35);
