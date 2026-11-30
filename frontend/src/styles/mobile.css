@@ -266,11 +266,17 @@
     align-items: stretch;
     gap: 8px;
   }
-  .st-view-controls .mini-tabs {
+  .st-view-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .st-view-controls .mini-tabs,
+  .st-view-controls .period-switch .mini-tabs {
     width: 100%;
     display: flex;
   }
-  .st-view-controls .mini-tabs button {
+  .st-view-controls .mini-tabs button,
+  .st-view-controls .period-switch .mini-tabs button {
     flex: 1;
   }
   .st-filter-bar {

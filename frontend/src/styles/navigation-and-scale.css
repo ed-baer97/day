@@ -250,13 +250,25 @@
 }
 .st-nav-top {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
 }
 .st-nav-top h3 {
   margin: 0;
+}
+.st-view-controls {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.st-view-controls .period-switch {
+  align-items: flex-start;
+  flex: 0 0 auto;
+}
+.st-view-controls > .mini-tabs {
+  flex: 0 0 auto;
 }
 .st-filter-bar {
   display: flex;
