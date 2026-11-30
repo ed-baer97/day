@@ -339,6 +339,9 @@ select {
   .app.side-collapsed .app-side {
     display: none;
   }
+  .app.side-collapsed .brand {
+    margin-right: auto;
+  }
   .app.side-collapsed .menu-toggle {
     display: inline-flex;
     align-items: center;
