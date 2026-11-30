@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { screenFor, sessionCapabilities } from "../access";
 import type { CatalogStation } from "../api/client";
 import Logo from "../components/Logo";
-import { liters, stationRegion } from "../format";
+import { liters, percentLabel, stationRegion } from "../format";
 import { isLowFill, type LiveLevel, SensorStatusBadge } from "../liveLevels";
 import type { AppScreen } from "../route";
 import type { AdminSession } from "../session";
@@ -206,7 +206,7 @@ export default function Topbar({
               {quickStations.map((row) => {
                 const live = byCode.get(row.code);
                 const hasLive = !!live && live.tanks.length > 0;
-                const fill = hasLive && live?.fill != null ? Math.round(live.fill) : null;
+                const fill = hasLive && live?.fill != null ? live.fill : null;
                 return (
                   <li key={row.id} className="quick-jumper-item">
                     <div
@@ -225,7 +225,7 @@ export default function Topbar({
                           {row.name}{" "}
                           {fill != null ? (
                             <span className={isLowFill(fill) ? "text-danger" : ""}>
-                              ({fill}%)
+                              ({percentLabel(fill)})
                             </span>
                           ) : null}
                         </strong>

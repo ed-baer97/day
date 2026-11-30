@@ -56,7 +56,6 @@ def list_public_stations() -> list[PublicStationOut]:
                 address=station.address,
                 lat=station.lat,
                 lon=station.lon,
-                gas_empty=station.gas_empty,
                 tanks=tanks,
             )
         )

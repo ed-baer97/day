@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from app.domain.policy import POLL_SECONDS
+from app.domain.policy import SENSOR_POLL_SECONDS
 
 _PATH = Path(__file__).resolve().parents[1] / "scripts" / "install_shelly_level.py"
 _SPEC = importlib.util.spec_from_file_location("install_shelly_level", _PATH)
@@ -26,7 +26,7 @@ def test_script_posts_voltage_with_token():
     assert 'let DEVICE_TOKEN = "tank-token";' in rendered
     assert "voltmeter:100" in rendered
     assert "X-Device-Token" in rendered
-    assert f"let INTERVAL_MS = {int(POLL_SECONDS * 1000)};" in rendered
+    assert f"let INTERVAL_MS = {int(SENSOR_POLL_SECONDS * 1000)};" in rendered
     assert "%%SERVER_URL%%" not in rendered
     assert "%%DEVICE_TOKEN%%" not in rendered
     assert "%%INTERVAL_MS%%" not in rendered

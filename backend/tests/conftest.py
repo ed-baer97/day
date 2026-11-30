@@ -15,6 +15,13 @@ from app.services.balance_log import reset_generated_events
 
 
 @pytest.fixture(autouse=True)
+def _sensor_samples_are_immediate(monkeypatch):
+    """Боевой интервал — 5 минут. В тестах следующий замер не ждёт, если тест сам это не включил."""
+
+    monkeypatch.setattr("app.domain.tank_book.SENSOR_POLL_SECONDS", 0)
+
+
+@pytest.fixture(autouse=True)
 def _auth_open_for_tests():
     os.environ["AUTH_DISABLED"] = "true"
     os.environ["ALLOW_ANONYMOUS_INGEST"] = "true"

@@ -15,6 +15,7 @@ import {
   dateTime,
   eventTypeLabel,
   liters,
+  percentLabel,
   severityLabel,
   signedLiters,
   stationRegion,
@@ -330,7 +331,7 @@ export default function StationDetailPage({
                   const rowLive = byCode.get(row.code);
                   const rowFill =
                     rowLive && rowLive.tanks.length > 0 && rowLive.fill != null
-                      ? `${Math.round(rowLive.fill)}%`
+                      ? percentLabel(rowLive.fill)
                       : "нет замера";
                   return (
                     <option key={row.id} value={row.id}>
@@ -410,7 +411,7 @@ export default function StationDetailPage({
           <em>
             {!hasTanks
               ? "резервуар не добавлен"
-              : `из ${liters(live?.capacity ?? 0)} (${live?.fill == null ? "—" : `${Math.round(live.fill)}%`})`}
+              : `из ${liters(live?.capacity ?? 0)} (${percentLabel(live?.fill)})`}
           </em>
         </div>
         <div className="dash-kpi">
@@ -514,7 +515,7 @@ export default function StationDetailPage({
                   />
                 </div>
                 <div className="gauge-meta">
-                  <strong>{hasTanks && live?.fill == null ? "—" : `${Math.round(fillPct)}%`}</strong>
+                  <strong>{hasTanks ? percentLabel(fillPct) : "—"}</strong>
                   <span>
                     {!hasTanks || live?.remainder == null
                       ? "замера ещё нет"
@@ -572,7 +573,6 @@ export default function StationDetailPage({
                           (rem != null && dev.capacity_liters > 0
                             ? (rem / dev.capacity_liters) * 100
                             : null),
-                        live?.gasEmpty ?? false,
                       );
                       const free =
                         rem != null ? Math.max(0, dev.capacity_liters - rem) : null;
@@ -595,7 +595,7 @@ export default function StationDetailPage({
                           </td>
                           <td>
                             <strong className={isLowFill(pct) ? "text-danger" : ""}>
-                              {pct == null ? "—" : `${pct}%`}
+                              {percentLabel(pct)}
                             </strong>
                           </td>
                           <td>
@@ -681,7 +681,7 @@ export default function StationDetailPage({
             ) : (
               <div className="st-card-grid">
                 {live.tanks.map((tank) => {
-                  const shownFill = gaugePercent(tank.fill_percent, live.gasEmpty);
+                  const shownFill = gaugePercent(tank.fill_percent);
                   const width = shownFill ?? 0;
                   const free =
                     tank.remainder_liters != null
@@ -704,7 +704,7 @@ export default function StationDetailPage({
                         <strong
                           className={`st-grid-pct${isLowFill(shownFill) ? " text-danger" : ""}`}
                         >
-                          {shownFill == null ? "—" : `${shownFill}%`}
+                          {percentLabel(shownFill)}
                         </strong>
                       </div>
                       <div className="public-track" aria-hidden="true">

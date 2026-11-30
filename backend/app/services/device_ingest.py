@@ -48,7 +48,6 @@ from app.services.account_helpers import (
     state_to_schema,
 )
 from app.services.board_cache import invalidate_public_board_cache
-from app.services.catalog import clear_gas_empty_if_refilled
 from app.services.memory_state import persist, register_store
 
 _MAX_SEEN = 10_000
@@ -300,24 +299,9 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
     return tank_state(tank_id)
 
 
-def _station_fill_percent(station_id: UUID, fallback_fill: float | None) -> float | None:
-    """Суммарный процент заполнения по всем резервуарам станции."""
-    devices = [d for d in _devices_by_tank.values() if d.station_id == station_id]
-    total_capacity = sum(float(d.capacity_liters or 0) for d in devices)
-    known = [
-        float(b.actual_remainder_liters)
-        for d in devices
-        if (b := _books.get((station_id, d.tank_id))) is not None and b.actual_remainder_liters is not None
-    ]
-    if total_capacity > 0 and known:
-        return sum(known) / total_capacity * 100
-    return None if fallback_fill is None else float(fallback_fill)
-
-
 def accept_level(body: LevelIngest) -> IngestAck:
     station_id, tank_id = require_station_and_tank(body.station_id, body.tank_id)
     key = level_event_key(tank_id, body.recorded_at, body.source_event_id)
-    station_fill: float | None = None
     changed = False
     with _lock:
         book = _book(station_id, tank_id)
@@ -333,7 +317,7 @@ def accept_level(body: LevelIngest) -> IngestAck:
         heard_at = datetime.now(timezone.utc)
         device = _devices_by_tank.get(tank_id)
         capacity = None if device is None else device.capacity_liters
-        changed, _, fill_percent = apply_level_reading(
+        changed, _, _fill = apply_level_reading(
             book,
             body,
             book.calibration,
@@ -351,11 +335,8 @@ def accept_level(body: LevelIngest) -> IngestAck:
                 book.level_ids.clear()
             book.level_ids[key] = entity_id
             ack = ack_to_schema(build_ingest_ack(book, message="level accepted", entity_id=entity_id))
-            station_fill = _station_fill_percent(station_id, fill_percent)
             invalidate_public_board_cache()
     persist()
-    if changed and station_fill is not None:
-        clear_gas_empty_if_refilled(station_id, station_fill)
     return ack
 
 
@@ -508,6 +489,9 @@ def snapshot() -> dict:
                     "last_measured_at": None
                     if book.last_measured_at is None
                     else book.last_measured_at.isoformat(),
+                    "level_logged_at": None
+                    if book.level_logged_at is None
+                    else book.level_logged_at.isoformat(),
                     "sensor_watch_liters": book.sensor_watch_liters,
                     "sensor_watch_at": None
                     if book.sensor_watch_at is None
@@ -596,6 +580,7 @@ def restore_snapshot(data: dict) -> None:
                 actual_remainder_liters=fields["actual_remainder_liters"],  # type: ignore[arg-type]
                 last_volts=fields["last_volts"],  # type: ignore[arg-type]
                 last_measured_at=fields["last_measured_at"],  # type: ignore[arg-type]
+                level_logged_at=fields["level_logged_at"],  # type: ignore[arg-type]
                 sensor_watch_liters=fields["sensor_watch_liters"],  # type: ignore[arg-type]
                 sensor_watch_at=fields["sensor_watch_at"],  # type: ignore[arg-type]
                 sensor_watch_receipts=float(fields["sensor_watch_receipts"]),  # type: ignore[arg-type]

@@ -6,6 +6,7 @@ import {
   batchStatusLabel,
   dateTime,
   liters,
+  percentLabel,
   phaseLabel,
   stationRegion,
   trailNodeLabel,
@@ -305,7 +306,7 @@ export default function SupplyPage({
                 .map((st) => {
                   const live = byCode.get(st.code) ?? null;
                   const hasLive = !!live && live.tanks.length > 0;
-                  const fill = hasLive && live?.fill != null ? Math.round(live.fill) : null;
+                  const fill = hasLive && live?.fill != null ? live.fill : null;
                   const rem = hasLive ? (live?.remainder ?? null) : null;
                   const cap = hasLive ? (live?.capacity ?? 0) : 0;
                   const free = freeVolumeLiters(cap, rem);
@@ -323,7 +324,7 @@ export default function SupplyPage({
                     </td>
                     <td>
                       <strong className={isLowFill(fill) ? "text-danger" : ""}>
-                        {fill == null ? "—" : `${fill}%`}
+                        {percentLabel(fill)}
                       </strong>
                     </td>
                     <td>{rem == null ? "замера нет" : liters(rem)}</td>

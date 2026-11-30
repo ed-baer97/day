@@ -16,6 +16,7 @@ import {
   dispenseModeLabel,
   liters,
   litersPrecise,
+  percentLabel,
   signedLiters,
   stationRegion,
   tenge,
@@ -50,7 +51,7 @@ function formatDuration(startIso: string, endIso?: string | null): string {
 export default function CashierPage() {
   const { session } = useAuth();
   const catalog = useCatalog();
-  const { byCode, reloadLevels } = usePublicLevels();
+  const { byCode } = usePublicLevels();
   const toast = useToast();
   const [menuOpen, setMenuOpen] = useDrawer();
 
@@ -72,9 +73,6 @@ export default function CashierPage() {
   const [shiftNote, setShiftNote] = useState("");
   const [busyShift, setBusyShift] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
-  const [gasConfirmOpen, setGasConfirmOpen] = useState(false);
-  const [gasBusy, setGasBusy] = useState(false);
-  const [gasOverride, setGasOverride] = useState<boolean | null>(null);
 
   const [selectedReport, setSelectedReport] = useState<ShiftDetail | null>(null);
   const [reportLoadingId, setReportLoadingId] = useState<string | null>(null);
@@ -129,11 +127,6 @@ export default function CashierPage() {
 
   const station = catalogStation ?? stationDetail;
   const live = station ? (byCode.get(station.code) ?? null) : null;
-  const gasEmpty = gasOverride ?? live?.gasEmpty ?? false;
-
-  useEffect(() => {
-    setGasOverride(null);
-  }, [live?.gasEmpty]);
 
   const tankCards = useMemo(() => {
     const baseTanks =
@@ -158,7 +151,7 @@ export default function CashierPage() {
       const rawFill =
         pubTank?.fill_percent ??
         (remainder != null && capacity > 0 ? (remainder / capacity) * 100 : null);
-      const fill = gaugePercent(rawFill, gasEmpty);
+      const fill = gaugePercent(rawFill);
       const free = freeVolumeLiters(capacity, remainder);
       const openingSnap = currentShift?.opening_tanks.find(
         (item) => item.tank_id === tank.id || item.code === tank.code
@@ -179,7 +172,7 @@ export default function CashierPage() {
         shiftDelta,
       };
     });
-  }, [stationDetail, devices, tankStates, live, currentShift, gasEmpty]);
+  }, [stationDetail, devices, tankStates, live, currentShift]);
 
   const tankTotals = useMemo(() => {
     const capacity = tankCards.reduce((sum, item) => sum + item.capacity, 0);
@@ -188,14 +181,14 @@ export default function CashierPage() {
       ? known.reduce((sum, item) => sum + (item.remainder ?? 0), 0)
       : null;
     const rawFill = remainder != null && capacity > 0 ? (remainder / capacity) * 100 : null;
-    const fill = gaugePercent(rawFill, gasEmpty);
+    const fill = gaugePercent(rawFill);
     const free = freeVolumeLiters(capacity, remainder);
     const shiftDelta =
       currentShift?.opening_tank_liters != null && remainder != null
         ? remainder - currentShift.opening_tank_liters
         : null;
     return { capacity, remainder, fill, rawFill, free, shiftDelta };
-  }, [tankCards, currentShift, gasEmpty]);
+  }, [tankCards, currentShift]);
 
   const activeMode: PumpTab = currentShift ? pumpTab : "today";
   const activeDispenses = useMemo(() => {
@@ -294,24 +287,6 @@ export default function CashierPage() {
       toast.err(messageOf(err));
     } finally {
       setBusyShift(false);
-    }
-  }
-
-  async function toggleGasEmpty() {
-    if (!stationId || gasBusy) return;
-    const next = !gasEmpty;
-    setGasBusy(true);
-    setGasOverride(next);
-    try {
-      await api.setGasEmpty(stationId, next);
-      await reloadLevels();
-      toast.ok(next ? "На шкале 0%: газа нет" : "Шкала снова не ниже 1%");
-      setGasConfirmOpen(false);
-    } catch (err) {
-      setGasOverride(null);
-      toast.err(messageOf(err));
-    } finally {
-      setGasBusy(false);
     }
   }
 
@@ -525,20 +500,8 @@ export default function CashierPage() {
               </p>
             </div>
             <div className="cashier-tank-actions">
-              {gasEmpty || (tankTotals.rawFill != null && tankTotals.rawFill <= 1) ? (
-                <button
-                  type="button"
-                  className="btn danger small"
-                  aria-pressed={gasEmpty}
-                  disabled={gasBusy}
-                  title={gasEmpty ? "Сейчас на шкале 0%. Нажмите, чтобы вернуть минимум 1%" : "Показать на шкале 0%"}
-                  onClick={() => setGasConfirmOpen(true)}
-                >
-                  Газа нет
-                </button>
-              ) : null}
               <strong className={`st-grid-pct${isLowFill(tankTotals.fill) ? " text-danger" : ""}`}>
-                {tankTotals.fill == null ? "—" : `${tankTotals.fill}%`}
+                {percentLabel(tankTotals.fill)}
               </strong>
             </div>
           </div>
@@ -559,7 +522,7 @@ export default function CashierPage() {
                   />
                 </div>
                 <div className="gauge-meta">
-                  <strong>{tankTotals.fill == null ? "—" : `${tankTotals.fill}%`}</strong>
+                  <strong>{percentLabel(tankTotals.fill)}</strong>
                   <span>
                     {tankTotals.remainder == null
                       ? "замера ещё нет"
@@ -596,7 +559,7 @@ export default function CashierPage() {
                       <strong className={isLowFill(tank.fill) ? "text-danger" : ""}>
                         {tank.remainder == null ? "—" : liters(tank.remainder)}
                       </strong>{" "}
-                      ({tank.fill == null ? "—" : `${Math.round(tank.fill)}%`})
+                      ({percentLabel(tank.fill)})
                     </p>
                     <dl className="kv">
                       <dt>Ёмкость</dt>
@@ -881,22 +844,6 @@ export default function CashierPage() {
           </div>
         </div>
 
-        <ConfirmModal
-          open={gasConfirmOpen}
-          title={gasEmpty ? "Вернуть шкалу?" : "Подтвердите: газа нет"}
-          message={
-            gasEmpty
-              ? "Подтверждение «Газа нет» будет снято. Шкала снова не опустится ниже 1%."
-              : "На шкале будет 0%. Флаг снимется сам, когда датчик покажет заполнение от 1%."
-          }
-          confirmLabel={gasEmpty ? "Вернуть шкалу" : "Газа нет"}
-          danger={!gasEmpty}
-          busy={gasBusy}
-          onConfirm={() => void toggleGasEmpty()}
-          onCancel={() => {
-            if (!gasBusy) setGasConfirmOpen(false);
-          }}
-        />
         <ConfirmModal
           open={closeModalOpen}
           title="Закрыть кассовую смену?"

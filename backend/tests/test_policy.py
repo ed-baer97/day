@@ -11,6 +11,7 @@ from app.domain.policy import (
     POLICY_PATH,
     POLL_SECONDS,
     SAFE_FILL_PERCENT,
+    SENSOR_POLL_SECONDS,
     SENSOR_STALE_SECONDS,
 )
 from app.services.calibration import LEVEL_STEP_VOLTS as calibration_step
@@ -22,15 +23,18 @@ def test_policy_file_is_the_only_copy():
     raw = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     assert DIAL_MIN_PERCENT == raw["dial_min_percent"]
     assert DIAL_MAX_PERCENT == raw["dial_max_percent"]
-    assert raw["sensor_zero_percent"] == 1
+    assert "sensor_zero_percent" not in raw
+    assert raw["sensor_floor_volts"] == 0.07
+    assert raw["fine_percent_quantum"] == 0.1
     assert LEVEL_STEP_VOLTS == raw["level_step_volts"]
     assert calibration_step == LEVEL_STEP_VOLTS
     assert LITER_NOISE == raw["liter_noise"]
     assert SAFE_FILL_PERCENT == raw["safe_fill_percent"]
     assert POLL_SECONDS == raw["poll_seconds"]
+    assert SENSOR_POLL_SECONDS == raw["sensor_poll_seconds"] == 300
     assert SENSOR_STALE_SECONDS == raw["sensor_stale_seconds"]
     assert Settings.model_fields["sensor_stale_seconds"].default == SENSOR_STALE_SECONDS
-    assert Settings.model_fields["shelly_poll_seconds"].default == POLL_SECONDS
+    assert Settings.model_fields["shelly_poll_seconds"].default == SENSOR_POLL_SECONDS
 
 
 def test_ingest_path_follows_api_prefix(monkeypatch):

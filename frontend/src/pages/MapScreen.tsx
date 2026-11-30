@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { CatalogStation, CatalogTruck } from "../api/client";
 import MapPopup from "../components/MapPopup";
 import MapView from "../components/MapView";
-import { liters, phaseLabel, REGIONS, stationRegion } from "../format";
+import { liters, percentLabel, phaseLabel, REGIONS, stationRegion } from "../format";
 import type { NetworkStats } from "../layout/Topbar";
 import { isLowFill, type LiveLevel, sensorLabel } from "../liveLevels";
 import type { MapPoint } from "../types";
@@ -61,7 +61,7 @@ export default function MapScreen({
       }
       if (mapRegion !== "all" && stationRegion(row) !== mapRegion) return false;
       const live = byCode.get(row.code);
-      const fill = live && live.tanks.length > 0 && live.fill != null ? Math.round(live.fill) : null;
+      const fill = live && live.tanks.length > 0 && live.fill != null ? live.fill : null;
       const online = !!live?.tanks.some((tank) => tank.online && tank.remainder_liters != null);
       if (mapStatus === "low" && !isLowFill(fill)) return false;
       if (mapStatus === "offline" && online) return false;
@@ -179,7 +179,7 @@ export default function MapScreen({
                 {filteredMapStations.map((row) => {
                   const live = byCode.get(row.code);
                   const hasLive = !!live && live.tanks.length > 0;
-                  const fill = hasLive && live.fill != null ? Math.round(live.fill) : null;
+                  const fill = hasLive && live.fill != null ? live.fill : null;
                   return (
                     <li key={row.id}>
                       <button
@@ -197,7 +197,7 @@ export default function MapScreen({
                         <em>
                           {hasLive && live ? `${sensorLabel(live)} · ` : "нет датчика · "}
                           <strong className={isLowFill(fill) ? "text-danger" : ""}>
-                            {fill == null ? "—" : `${fill}%`}
+                            {percentLabel(fill)}
                           </strong>{" "}
                           ·{" "}
                           {hasLive && live?.remainder != null

@@ -53,7 +53,11 @@ export function fiscalText(status: FiscalStatus) {
 
 export function percentLabel(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return "—";
-  return `${Math.round(value)}%`;
+  const tenths = value > 0 && value < 1 ? Math.round(value * 10) / 10 : Math.round(value);
+  if (tenths > 0 && tenths < 1) {
+    return `${tenths.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  }
+  return `${tenths}%`;
 }
 
 export function liters(v?: number | null) {

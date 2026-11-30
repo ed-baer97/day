@@ -44,7 +44,6 @@ class Station(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     columns_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="none", server_default="none")
     columns_count: Mapped[int] = mapped_column(Integer, nullable=False, default=2, server_default="2")
-    gas_empty: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     balance_tolerance_liters: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -83,6 +82,7 @@ class Tank(Base):
     pending_dispense_liters: Mapped[float] = mapped_column(Float, default=0.0)
     pending_receipt_liters: Mapped[float] = mapped_column(Float, default=0.0)
     last_volts: Mapped[float | None] = mapped_column(Float)
+    level_logged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sensor_watch_liters: Mapped[float | None] = mapped_column(Float)
     sensor_watch_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sensor_watch_receipts: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")

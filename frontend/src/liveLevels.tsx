@@ -12,12 +12,12 @@ export function isLowFill(fill: number | null | undefined): boolean {
   return fill != null && fill < LOW_FILL_PERCENT;
 }
 
-/** Шкала не показывает 0%, пока кассир не подтвердил «Газа нет». */
-export function gaugePercent(fill: number | null | undefined, gasEmpty: boolean): number | null {
+/** Ниже 1 % — шаг 0,1. Выше — целый процент. Пол в 1 % больше не держим. */
+export function gaugePercent(fill: number | null | undefined): number | null {
   if (fill == null || Number.isNaN(fill)) return null;
   const clamped = Math.max(0, Math.min(100, fill));
-  if (gasEmpty && clamped <= 1) return 0;
-  return Math.max(1, Math.round(clamped));
+  if (clamped > 0 && clamped < 1) return Math.round(clamped * 10) / 10;
+  return Math.round(clamped);
 }
 
 export type LiveLevel = {
@@ -26,7 +26,6 @@ export type LiveLevel = {
   remainder: number | null;
   capacity: number;
   fill: number | null;
-  gasEmpty: boolean;
   hasReading: boolean;
   measuredAt: string | null;
 };
@@ -39,8 +38,7 @@ export function summarizeLevel(station: PublicStation): LiveLevel {
     ? known.reduce((sum, tank) => sum + (tank.remainder_liters ?? 0), 0)
     : null;
   const rawFill = remainder != null && capacity > 0 ? (remainder / capacity) * 100 : null;
-  const gasEmpty = station.gas_empty === true;
-  const fill = gaugePercent(rawFill, gasEmpty);
+  const fill = gaugePercent(rawFill);
   const measuredAt =
     tanks
       .map((tank) => tank.measured_at)
@@ -53,7 +51,6 @@ export function summarizeLevel(station: PublicStation): LiveLevel {
     remainder,
     capacity,
     fill,
-    gasEmpty,
     hasReading: remainder != null,
     measuredAt,
   };

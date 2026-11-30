@@ -5,7 +5,7 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app import __version__
-from app.domain.policy import POLL_SECONDS, SENSOR_STALE_SECONDS
+from app.domain.policy import SENSOR_POLL_SECONDS, SENSOR_STALE_SECONDS
 
 
 class Settings(BaseSettings):
@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     gps_ingest_token: str = ""
     allow_anonymous_ingest: bool = False
 
-    # Как часто сервер спрашивает привязанные Shelly по локальной сети.
-    # Тот же poll_seconds, что у витрины и скрипта Shelly. Env перекрывает.
-    shelly_poll_seconds: float = POLL_SECONDS
+    # Как часто сервер и скрипт Shelly снимают напряжение. Витрина обновляется чаще.
+    # Env перекрывает.
+    shelly_poll_seconds: float = SENSOR_POLL_SECONDS
 
     # Нет замера дольше порога — на витрине «нет связи». Env перекрывает.
     sensor_stale_seconds: float = SENSOR_STALE_SECONDS

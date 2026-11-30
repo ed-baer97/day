@@ -98,13 +98,6 @@ def get_station(station_id: UUID) -> StationCard:
     return backend().get_station(station_id)
 
 
-def set_station_gas_empty(station_id: UUID, empty: bool) -> bool:
-    backend().get_station(station_id)
-    value = bool(backend().set_gas_empty(station_id, empty))
-    invalidate_public_board_cache()
-    return value
-
-
 def create_station(
     *,
     code: str,

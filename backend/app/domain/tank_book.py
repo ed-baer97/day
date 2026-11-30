@@ -34,6 +34,7 @@ from app.domain.calibration import (
 )
 from app.domain.entities import TankBookAck, TankBookState
 from app.domain.errors import CalibrationRequired
+from app.domain.policy import SENSOR_POLL_SECONDS
 
 CALIBRATION_REQUIRED = "для volts нужна калибровка резервуара: POST /ingest/calibration"
 
@@ -263,6 +264,23 @@ def take_sensor_alert(target: Any) -> SensorAlert | None:
     return alert
 
 
+def _sample_due(target: Any, heard_at: datetime) -> bool:
+    """Новый замер напряжения — не чаще sensor_poll_seconds. 0 отключает паузу."""
+
+    logged = getattr(target, "level_logged_at", None)
+    if logged is None or SENSOR_POLL_SECONDS <= 0:
+        return True
+    return (as_utc(heard_at) - as_utc(logged)).total_seconds() >= SENSOR_POLL_SECONDS
+
+
+def _published_level(target: Any, calibration: LevelCalibration | None) -> tuple[float, float | None]:
+    liters = float(getattr(target, "actual_remainder_liters", None) or 0)
+    if calibration is None or getattr(target, "last_volts", None) is None:
+        return liters, None
+    percent = float(round_percent(volts_to_percent(target.last_volts, calibration)))
+    return liters, percent
+
+
 def apply_level_reading(
     target: Any,
     body: LevelReadingInput,
@@ -287,6 +305,15 @@ def apply_level_reading(
     if (
         body.volts is not None
         and body.actual_remainder_liters is None
+        and not _sample_due(target, heard_at)
+    ):
+        liters, percent = _published_level(target, calibration)
+        target.last_measured_at = heard_at
+        return False, liters, percent
+
+    if (
+        body.volts is not None
+        and body.actual_remainder_liters is None
         and target.last_volts is not None
         and calibration is not None
         and not level_volts_changed(target.last_volts, body.volts)
@@ -295,6 +322,7 @@ def apply_level_reading(
         liters = percent / 100 * calibration.capacity_liters
         target.actual_remainder_liters = liters
         target.last_measured_at = heard_at
+        target.level_logged_at = heard_at
         _remember_capacity(target, effective_capacity)
         _adopt_opening(target, liters)
         recompute_tank_book(target, capacity_liters=effective_capacity)
@@ -323,6 +351,7 @@ def apply_level_reading(
     _remember_capacity(target, effective_capacity)
     _adopt_opening(target, liters)
     target.last_measured_at = heard_at
+    target.level_logged_at = heard_at
     recompute_tank_book(target, capacity_liters=effective_capacity)
     if _gauge_is_the_book(target):
         _clear_sensor_watch(target)

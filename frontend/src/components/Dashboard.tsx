@@ -117,7 +117,7 @@ function Overview({
     return stations.map((station) => {
       const live = byCode.get(station.code) ?? null;
       const hasTanks = !!live && live.tanks.length > 0;
-      const fill = hasTanks && live.fill != null ? Math.round(live.fill) : null;
+      const fill = hasTanks && live.fill != null ? live.fill : null;
       const online =
         !!live && live.tanks.some((tank) => tank.online === true && tank.remainder_liters != null);
       const spent = day.get(station.id)?.outflow ?? null;
@@ -168,11 +168,9 @@ function Overview({
       inflow += row.inflow;
     }
     const rowsWithReading = rows.filter((row) => row.gas != null);
-    const allGasEmpty =
-      rowsWithReading.length > 0 && rowsWithReading.every((row) => row.live?.gasEmpty === true);
     const avgFill =
       capSum > 0 && rowsWithReading.length > 0
-        ? (gaugePercent((litersSum / capSum) * 100, allGasEmpty) ?? 0)
+        ? (gaugePercent((litersSum / capSum) * 100) ?? 0)
         : 0;
     return {
       litersSum,

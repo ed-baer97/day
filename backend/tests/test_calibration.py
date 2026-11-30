@@ -32,18 +32,30 @@ def test_endpoints_match_dial():
     assert volts_to_liters(3.8, CAL) == pytest.approx(8_000)
 
 
-def test_live_zero_volts_are_the_sensor_error_and_the_top_stays_at_ninety_five():
-    assert volts_to_percent(0.0, CAL) == pytest.approx(1)
-    assert volts_to_liters(0.0, CAL) == pytest.approx(100)
+def test_live_zero_volts_are_empty_and_the_top_stays_at_ninety_five():
+    assert volts_to_percent(0.0, CAL) == pytest.approx(0)
+    assert volts_to_liters(0.0, CAL) == pytest.approx(0)
     assert volts_to_percent(10.0, CAL) == pytest.approx(95)
     assert volts_to_liters(10.0, CAL) == pytest.approx(9_500)
 
 
-def test_connected_zero_volts_publish_one_percent():
+def test_calibration_that_already_starts_at_zero_is_not_stretched():
     empty = LevelCalibration(21_000, 0.0, 0.0, 3.44, 72.95)
-    assert volts_to_percent(0.0, empty) == pytest.approx(1)
-    assert volts_to_liters(0.0, empty) == pytest.approx(210)
-    assert volts_to_percent(0.04, empty) == pytest.approx(1)
+    assert volts_to_percent(0.0, empty) == pytest.approx(0)
+    assert volts_to_liters(0.0, empty) == pytest.approx(0)
+    assert volts_to_percent(0.04, empty) == pytest.approx(0.04 / 3.44 * 72.95)
+
+
+def test_below_one_percent_uses_the_sensor_floor_not_the_extrapolated_zero():
+    """R-1: 2,57 В = 50 %, 3,44 В = 72,95 %. Прямая даёт 0 % около 0,68 В, пол датчика — 0,07 В."""
+
+    tank = LevelCalibration(21_000, 2.57, 50, 3.44, 72.95)
+    assert volts_to_percent(0.07, tank) == pytest.approx(0)
+    assert volts_to_percent(0.68, tank) == pytest.approx((0.68 - 0.07) / (0.7125 - 0.07), abs=0.02)
+    assert volts_to_percent(2.57, tank) == pytest.approx(50)
+    assert volts_to_percent(3.44, tank) == pytest.approx(72.95)
+    assert round_percent(volts_to_percent(0.22, tank)) == pytest.approx(0.2)
+    assert round_percent(65.4) == 65
 
 
 def test_zero_volts_keep_a_higher_mark_on_the_scale():
@@ -68,6 +80,12 @@ def test_percent_rounds_to_one():
     assert round_percent(65.4) == 65
     assert round_percent(65.5) == 66
     assert round_percent(64.769) == 65
+
+
+def test_percent_below_one_rounds_to_a_tenth():
+    assert round_percent(0.24) == pytest.approx(0.2)
+    assert round_percent(0.25) == pytest.approx(0.3)
+    assert round_percent(0.96) == pytest.approx(1)
 
 
 def test_same_volts_rejected():

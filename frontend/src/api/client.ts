@@ -54,7 +54,6 @@ export interface PublicStation {
   address?: string | null;
   lat?: number;
   lon?: number;
-  gas_empty?: boolean;
   tanks: PublicTank[];
 }
 
@@ -498,8 +497,6 @@ export const api = {
     getJson<ShiftDetail>(`/stations/${stationId}/shifts/${shiftId}`),
   openShift: (stationId: string, note?: string | null) =>
     sendJson<ShiftDetail>("POST", `/stations/${stationId}/shifts/open`, note ? { note } : {}),
-  setGasEmpty: (stationId: string, empty: boolean) =>
-    sendJson<{ gas_empty: boolean }>("POST", `/stations/${stationId}/gas-empty`, { empty }),
   closeShift: (stationId: string, shiftId: string, note?: string | null) =>
     sendJson<ShiftDetail>(
       "POST",

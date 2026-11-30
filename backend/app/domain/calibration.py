@@ -1,9 +1,9 @@
 """Перевод напряжения датчика Холла в литры.
 
-Та же формула потом копируется в скрипт Shelly.
-Две точки с циферблата задают прямую «вольты → проценты объёма».
-Живой ноль датчика — не абсолютный пустой объём, а погрешность около 1 %.
-Выше 95 % циферблат не размечен, сайт туда не уходит.
+Две точки с циферблата задают прямую «вольты → проценты» от 1 % и выше.
+Ниже 1 % эта прямая упирается в ноль слишком рано (у R-1 около 0,68 В),
+хотя пустой датчик держит около 0,07 В. Промежуток от пола датчика до 1 %
+показывается с шагом 0,1 %. Выше 95 % циферблат не размечен.
 """
 
 from __future__ import annotations
@@ -14,9 +14,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from app.domain.policy import (
     DIAL_MAX_PERCENT,
     DIAL_MIN_PERCENT,
-    SENSOR_ZERO_PERCENT,
+    FINE_PERCENT_QUANTUM,
+    FINE_PERCENT_UNTIL,
     LEVEL_STEP_VOLTS,
     PERCENT_QUANTUM,
+    SENSOR_FLOOR_VOLTS,
     VOLT_QUANTUM,
 )
 
@@ -36,10 +38,11 @@ def round_volts(volts: float) -> float:
     return float(Decimal(str(volts)).quantize(VOLT_QUANTUM, rounding=ROUND_HALF_UP))
 
 
-def round_percent(percent: float) -> int:
-    """Шаг percent_quantum из level_policy.json. Мельче — погрешность, не изменение."""
+def round_percent(percent: float) -> float:
+    """Ниже 1 % шаг 0,1. Выше — percent_quantum из level_policy.json."""
 
-    return int(Decimal(str(percent)).quantize(PERCENT_QUANTUM, rounding=ROUND_HALF_UP))
+    quantum = FINE_PERCENT_QUANTUM if percent < FINE_PERCENT_UNTIL else PERCENT_QUANTUM
+    return float(Decimal(str(percent)).quantize(quantum, rounding=ROUND_HALF_UP))
 
 
 def remainder_fill_percent(remainder: float | None, capacity: float) -> float | None:
@@ -75,6 +78,15 @@ def same_published_level(
     return False
 
 
+def _volts_at_percent(percent: float, calibration: LevelCalibration) -> float:
+    span = calibration.high_percent - calibration.low_percent
+    if span == 0:
+        raise ValueError("точки калибровки совпадают по проценту")
+    return calibration.low_volts + (percent - calibration.low_percent) / span * (
+        calibration.high_volts - calibration.low_volts
+    )
+
+
 def volts_to_percent(volts: float, calibration: LevelCalibration) -> float:
     span = calibration.high_volts - calibration.low_volts
     if span == 0:
@@ -82,14 +94,21 @@ def volts_to_percent(volts: float, calibration: LevelCalibration) -> float:
     percent = calibration.low_percent + (volts - calibration.low_volts) / span * (
         calibration.high_percent - calibration.low_percent
     )
-    # Пакет с 0 В значит, что датчик на связи. Ниже погрешности это не пустота.
-    if round_volts(volts) == 0 and percent <= SENSOR_ZERO_PERCENT:
-        return SENSOR_ZERO_PERCENT
-    if percent < DIAL_MIN_PERCENT:
-        return DIAL_MIN_PERCENT
     if percent > DIAL_MAX_PERCENT:
         return DIAL_MAX_PERCENT
-    return percent
+    if percent >= FINE_PERCENT_UNTIL:
+        return percent
+    one_volt = _volts_at_percent(FINE_PERCENT_UNTIL, calibration)
+    floor = SENSOR_FLOOR_VOLTS
+    if one_volt <= floor:
+        if percent < DIAL_MIN_PERCENT:
+            return DIAL_MIN_PERCENT
+        return percent
+    if volts <= floor:
+        return 0.0
+    if volts >= one_volt:
+        return FINE_PERCENT_UNTIL
+    return (volts - floor) / (one_volt - floor) * FINE_PERCENT_UNTIL
 
 
 def volts_to_liters(volts: float, calibration: LevelCalibration) -> float:

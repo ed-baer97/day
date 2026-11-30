@@ -204,7 +204,7 @@ export default function AdminPage({
         const hasLive = !!live && live.tanks.length > 0;
         const cap = hasLive && live.capacity > 0 ? live.capacity : 0;
         const actual = hasLive ? live.remainder : null;
-        const fill = hasLive && live.fill != null ? Math.round(live.fill) : null;
+        const fill = hasLive && live.fill != null ? live.fill : null;
         const free = freeVolumeLiters(cap, actual);
         const safeRefill = safeRefillLiters(cap, actual);
         const online = !!live && live.tanks.some((t) => t.online && t.remainder_liters != null);

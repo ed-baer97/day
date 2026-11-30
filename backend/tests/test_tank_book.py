@@ -1,6 +1,6 @@
 """Модульные тесты единого доменного ядра книги резервуара (app.domain.tank_book)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -295,3 +295,58 @@ def test_accept_dispense_and_list_dispense_records_roundtrip():
     assert ack_p8.duplicate is False
     rows_with_p8 = account.list_dispense_records(station_id)
     assert any(r.pump_address == 8 and r.volume_liters == 11.0 for r in rows_with_p8)
+
+
+def test_voltage_is_sampled_every_five_minutes(monkeypatch):
+    monkeypatch.setattr("app.domain.tank_book.SENSOR_POLL_SECONDS", 300)
+    station_id = uuid4()
+    tank_id = uuid4()
+    cal = LevelCalibration(
+        capacity_liters=21000.0,
+        low_volts=2.57,
+        low_percent=50.0,
+        high_volts=3.44,
+        high_percent=72.95,
+    )
+    book = TankBook(station_id=station_id, tank_id=tank_id, calibration=cal)
+    start = datetime(2026, 11, 30, 16, 0, tzinfo=timezone.utc)
+    changed, liters, fill = apply_level_reading(
+        book,
+        LevelIngest(station_id=station_id, tank_id=tank_id, volts=0.22, recorded_at=start, source_event_id="a"),
+        calibration=cal,
+        heard_at=start,
+    )
+    assert changed is True
+    assert fill == pytest.approx(0.2)
+    assert liters == pytest.approx(42.0)
+
+    skipped, held, held_fill = apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            volts=0.40,
+            recorded_at=start + timedelta(seconds=15),
+            source_event_id="b",
+        ),
+        calibration=cal,
+        heard_at=start + timedelta(seconds=15),
+    )
+    assert skipped is False
+    assert held_fill == pytest.approx(0.2)
+    assert book.last_volts == pytest.approx(0.22)
+
+    changed_later, _, later_fill = apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            volts=0.40,
+            recorded_at=start + timedelta(minutes=5),
+            source_event_id="c",
+        ),
+        calibration=cal,
+        heard_at=start + timedelta(minutes=5),
+    )
+    assert changed_later is True
+    assert later_fill == pytest.approx(0.5)

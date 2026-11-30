@@ -8,7 +8,7 @@ import type {
 import LevelChangesToday from "../../components/LevelChangesToday";
 import StationOwnerCard from "../../components/StationOwnerCard";
 import TankDeviceRows from "../../components/TankDeviceRows";
-import { columnsModeLabel, dateTime, liters, REGIONS } from "../../format";
+import { columnsModeLabel, dateTime, liters, percentLabel, REGIONS } from "../../format";
 import { isLowFill, LOW_FILL_PERCENT, SensorStatusBadge } from "../../liveLevels";
 import { SAFE_FILL_PERCENT } from "../../policy";
 import StationColumnsCard from "./StationColumnsCard";
@@ -212,7 +212,7 @@ export default function AdminStationsTab({
                       </td>
                       <td>
                         <strong className={isLowFill(fill) ? "text-danger" : ""}>
-                          {fill == null ? "—" : `${fill}%`}
+                          {percentLabel(fill)}
                         </strong>
                         <div className="dash-muted">
                           {actual == null

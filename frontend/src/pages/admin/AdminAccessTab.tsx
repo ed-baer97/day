@@ -8,7 +8,7 @@ import {
 } from "../../api/client";
 import { messageOf } from "../../catalog";
 import ConfirmModal from "../../components/ConfirmModal";
-import { SENSOR_STALE_SECONDS } from "../../policy";
+import { staleAfterLabel } from "../../policy";
 
 function generateRandomPassword(length = 10): string {
   const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -652,7 +652,7 @@ export default function AdminAccessTab({
                   <strong>Публичная витрина</strong>
                 </td>
                 <td>
-                  Активные АГЗС, остаток и % в резервуаре, статус связи ({SENSOR_STALE_SECONDS} сек)
+                  Активные АГЗС, остаток и % в резервуаре, статус связи ({staleAfterLabel()})
                 </td>
                 <td>
                   <span className="badge ok">Только чтение (GET /public/levels)</span>

@@ -99,10 +99,11 @@ assert.equal(isLowFill(summary.fill), false);
 assert.equal(isLowFill(LOW_FILL_PERCENT - 1), true);
 assert.equal(isLowFill(LOW_FILL_PERCENT), false);
 assert.equal(isLowFill(null), false);
-assert.equal(gaugePercent(0, false), 1);
-assert.equal(gaugePercent(0.6, false), 1);
-assert.equal(gaugePercent(0.6, true), 0);
-assert.equal(gaugePercent(1.0, true), 0);
-assert.equal(gaugePercent(1.2, true), 1);
+assert.equal(gaugePercent(0), 0);
+assert.equal(gaugePercent(0.24), 0.2);
+assert.equal(gaugePercent(0.25), 0.3);
+assert.equal(gaugePercent(0.6), 0.6);
+assert.equal(gaugePercent(1.0), 1);
+assert.equal(gaugePercent(1.2), 1);
 
 console.log("level source ok");

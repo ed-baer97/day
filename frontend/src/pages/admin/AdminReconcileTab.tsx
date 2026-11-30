@@ -10,7 +10,7 @@ import {
   severityLabel,
   signedLiters,
 } from "../../format";
-import { SENSOR_STALE_SECONDS } from "../../policy";
+import { staleAfterLabel } from "../../policy";
 import type { DiscrepancyEvent } from "../../types";
 import type { EnrichedStation } from "./types";
 
@@ -220,7 +220,7 @@ export default function AdminReconcileTab({
     <div className="admin-workspace">
       <div className="card-head-inline">
         <span className="dash-muted">
-          Порог актуальности телеметрии: {SENSOR_STALE_SECONDS} сек · Нажмите на карточку KPI для фильтрации
+          Порог актуальности телеметрии: {staleAfterLabel()} · Нажмите на карточку KPI для фильтрации
         </span>
         <div className="mini-tabs">
           <button
@@ -259,7 +259,7 @@ export default function AdminReconcileTab({
         >
           <span>АГЗС без связи</span>
           <strong className={offlineCount > 0 ? "text-danger" : ""}>{offlineCount}</strong>
-          <em>замер устарел (&gt; {SENSOR_STALE_SECONDS} сек)</em>
+          <em>замер устарел (&gt; {staleAfterLabel()})</em>
         </div>
         <div
           className={`dash-kpi${kpiFilter === "no_tank" ? " active-kpi" : ""}`}

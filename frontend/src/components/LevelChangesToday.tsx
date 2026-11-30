@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type LevelReading, type TankDevice } from "../api/client";
 import { dateTime, liters, percentLabel, signedLiters } from "../format";
 import { useViewPeriod } from "../liveLevels";
-import { POLL_MS } from "../policy";
+import { POLL_MS, SENSOR_POLL_SECONDS } from "../policy";
 import PeriodSwitch from "./PeriodSwitch";
 
 export default function LevelChangesToday({ stationId }: { stationId: string }) {
@@ -105,7 +105,8 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
         )}
       </div>
       <p className="dash-muted">
-        В журнал попадает сдвиг от последнего записанного замера на 0,02 В и больше. Шум 0,01 В в базу не пишется.
+        Датчик опрашивается раз в {SENSOR_POLL_SECONDS / 60} мин. В журнал попадает сдвиг от
+        последнего записанного замера на 0,02 В и больше. Ниже 1 % шкала идёт с шагом 0,1 %.
       </p>
       {error ? <p className="tank-error">{error}</p> : null}
       {loading && rows.length === 0 ? <p className="dash-muted">Загрузка…</p> : null}

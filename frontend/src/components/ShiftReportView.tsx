@@ -4,6 +4,7 @@ import {
   dateTimeSeconds,
   dispenseModeLabel,
   liters,
+  percentLabel,
   litersPrecise,
   signedLiters,
   tenge,
@@ -29,7 +30,7 @@ function renderTankSnapshotLines(tanks: ShiftTankSnapshot[]) {
           {tank.code}:{" "}
           {tank.remainder_liters == null
             ? "нет замера"
-            : `${liters(tank.remainder_liters)}${tank.fill_percent != null ? ` (${Math.round(tank.fill_percent)}%)` : ""}`}
+            : `${liters(tank.remainder_liters)}${tank.fill_percent != null ? ` (${percentLabel(tank.fill_percent)})` : ""}`}
         </span>
       ))}
     </div>

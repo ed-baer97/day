@@ -5,7 +5,7 @@
     --url http://192.168.0.106:8000/api/v1/ingest/level ^
     --token КЛЮЧ_РЕЗЕРВУАРА
 
-Скрипт на приборе сам шлёт напряжение каждые 15 секунд.
+Скрипт на приборе сам шлёт напряжение каждые 5 минут.
 Ключ берётся из карточки резервуара, поле X-Device-Token.
 """
 
@@ -23,7 +23,7 @@ _BACKEND = Path(__file__).resolve().parents[1]
 if str(_BACKEND) not in sys.path:
     sys.path.insert(0, str(_BACKEND))
 
-from app.domain.policy import POLL_SECONDS  # noqa: E402
+from app.domain.policy import SENSOR_POLL_SECONDS  # noqa: E402
 
 SCRIPT_PATH = Path(__file__).with_name("shelly_level.js")
 SCRIPT_NAME = "level"
@@ -43,7 +43,7 @@ def js_quote(value: str) -> str:
 def render_script(source: str, url: str, token: str, interval_ms: int | None = None) -> str:
     if "%%SERVER_URL%%" not in source or "%%DEVICE_TOKEN%%" not in source or "%%INTERVAL_MS%%" not in source:
         raise ValueError("в скрипте нет полей адреса, ключа и периода")
-    period = int(POLL_SECONDS * 1000) if interval_ms is None else int(interval_ms)
+    period = int(SENSOR_POLL_SECONDS * 1000) if interval_ms is None else int(interval_ms)
     rendered = (
         source.replace("%%SERVER_URL%%", js_quote(url))
         .replace("%%DEVICE_TOKEN%%", js_quote(token))

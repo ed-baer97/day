@@ -149,7 +149,7 @@ export default function App() {
     for (const row of stations) {
       const live = byCode.get(row.code);
       const hasTanks = !!live && live.tanks.length > 0;
-      const fill = hasTanks && live?.fill != null ? Math.round(live.fill) : null;
+      const fill = hasTanks && live?.fill != null ? live.fill : null;
       const isOnline =
         !!live && live.tanks.some((tank) => tank.online === true && tank.remainder_liters != null);
       if (hasTanks && live) {

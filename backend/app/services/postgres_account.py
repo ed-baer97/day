@@ -106,7 +106,6 @@ def _card(row: Station) -> StationCard:
         is_active=row.is_active,
         columns_mode=getattr(row, "columns_mode", None) or "none",
         columns_count=getattr(row, "columns_count", None) if getattr(row, "columns_count", None) is not None else 2,
-        gas_empty=bool(getattr(row, "gas_empty", False)),
     )
 
 
@@ -206,16 +205,6 @@ def list_all_stations_with_overview() -> list[tuple[StationCard, list[tuple[Tank
             pairs = [(_device(t), _state(t)) for t in sorted_tanks]
             result.append((_card(st), pairs))
         return result
-
-
-def set_gas_empty(station_id: UUID, empty: bool) -> bool:
-    with session() as db:
-        row = db.get(Station, station_id)
-        if row is None:
-            raise NotFoundError("Station not found")
-        row.gas_empty = empty
-        db.commit()
-        return empty
 
 
 def get_station(station_id: UUID) -> StationCard:
@@ -602,18 +591,6 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
                 )
             )
             db.flush()
-            station_row = db.get(Station, station_id)
-            if station_row is not None and station_row.gas_empty:
-                station_tanks = list(db.scalars(select(Tank).where(Tank.station_id == station_id)).all())
-                total_cap = sum(float(t.capacity_liters or 0) for t in station_tanks)
-                known = [float(t.actual_remainder_liters) for t in station_tanks if t.actual_remainder_liters is not None]
-                station_fill = (
-                    (sum(known) / total_cap * 100)
-                    if (total_cap > 0 and known)
-                    else (float(fill) if fill is not None else None)
-                )
-                if station_fill is not None and station_fill > 1:
-                    station_row.gas_empty = False
     except IntegrityError:
         nested.rollback()
         db.refresh(row)
@@ -1850,7 +1827,6 @@ def import_memory_snapshot(data: dict) -> None:
                     is_active=bool(row.get("is_active", True)),
                     columns_mode=str(row.get("columns_mode") or default_mode),
                     columns_count=int(row["columns_count"]) if row.get("columns_count") is not None else 2,
-                    gas_empty=bool(row.get("gas_empty", False)),
                 )
             )
         for row in (catalog_data or {}).get("trucks") or []:
@@ -1892,6 +1868,7 @@ def import_memory_snapshot(data: dict) -> None:
                 actual_remainder_liters=fields["actual_remainder_liters"],  # type: ignore[arg-type]
                 last_volts=fields["last_volts"],  # type: ignore[arg-type]
                 last_measured_at=fields["last_measured_at"],  # type: ignore[arg-type]
+                level_logged_at=fields["level_logged_at"],  # type: ignore[arg-type]
                 sensor_watch_liters=fields["sensor_watch_liters"],  # type: ignore[arg-type]
                 sensor_watch_at=fields["sensor_watch_at"],  # type: ignore[arg-type]
                 sensor_watch_receipts=float(fields["sensor_watch_receipts"]),  # type: ignore[arg-type]

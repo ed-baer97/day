@@ -1,5 +1,5 @@
 import type { CatalogStation } from "../api/client";
-import { dateTime, liters } from "../format";
+import { dateTime, liters, percentLabel } from "../format";
 import { isLowFill, type LiveLevel, SensorStatusBadge } from "../liveLevels";
 
 export function FillCell({
@@ -28,7 +28,7 @@ export function FillCell({
       <span>
         {gas == null ? "замера нет" : `${liters(gas)} из ${liters(cap)}`} ·{" "}
         <strong className={isLowFill(fill) ? "text-danger" : ""}>
-          {fill == null ? "—" : `${fill}%`}
+          {percentLabel(fill)}
         </strong>
         {free != null ? ` (своб. ${liters(free)})` : ""}
       </span>

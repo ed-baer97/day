@@ -1,5 +1,5 @@
 import type { CatalogStation, CatalogTruck } from "../api/client";
-import { dateTime, liters, phaseLabel, stationRegion } from "../format";
+import { dateTime, liters, percentLabel, phaseLabel, stationRegion } from "../format";
 import {
   gaugePercent,
   isLowFill,
@@ -29,7 +29,7 @@ export default function MapPopup({
   if (!truck && !station) return null;
   const live = station ? byCode.get(station.code) : undefined;
   const hasTanks = !!live && live.tanks.length > 0;
-  const fill = hasTanks && live?.fill != null ? Math.round(live.fill) : null;
+  const fill = hasTanks && live?.fill != null ? live.fill : null;
   const freeLiters = hasTanks && live ? freeVolumeLiters(live.capacity, live.remainder) : null;
   const safeRefill = hasTanks && live ? safeRefillLiters(live.capacity, live.remainder) : null;
 
@@ -101,7 +101,7 @@ export default function MapPopup({
                   <strong className={isLowFill(fill) ? "text-danger" : ""}>
                     {live.remainder == null ? "—" : liters(live.remainder)}
                   </strong>
-                  <em>{fill == null ? "нет замера" : `${fill}% заполнено`}</em>
+                  <em>{fill == null ? "нет замера" : `${percentLabel(fill)} заполнено`}</em>
                 </div>
                 <div className="bal-cell">
                   <span>Ёмкость</span>
@@ -150,10 +150,8 @@ export default function MapPopup({
                       <span className={`badge ${tankSensorBadge(tank)}`}>
                         {tankSensorLabel(tank)}
                       </span>
-                      <strong className={isLowFill(gaugePercent(tank.fill_percent, live.gasEmpty)) ? "text-danger" : ""}>
-                        {tank.fill_percent == null
-                          ? "—"
-                          : `${gaugePercent(tank.fill_percent, live.gasEmpty)}%`}
+                      <strong className={isLowFill(gaugePercent(tank.fill_percent)) ? "text-danger" : ""}>
+                        {percentLabel(gaugePercent(tank.fill_percent))}
                       </strong>
                     </div>
                   </div>

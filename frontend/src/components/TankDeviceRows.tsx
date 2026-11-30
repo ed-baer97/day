@@ -10,7 +10,7 @@ import {
 import { useAuth } from "../auth";
 import { useCatalog } from "../catalog";
 import { messageOf } from "../errors";
-import { liters } from "../format";
+import { liters, percentLabel } from "../format";
 import { gaugePercent, tankSensorBadge, tankSensorLabel, usePublicLevels } from "../liveLevels";
 import ConfirmModal from "./ConfirmModal";
 import { useToast } from "./Toast";
@@ -441,7 +441,7 @@ export default function TankDeviceRows({
           measured?.fill_percent ??
           ov?.fill_percent ??
           (rem != null && capNum > 0 ? (rem / capNum) * 100 : null);
-        const fillPct = gaugePercent(rawFill, live?.gasEmpty ?? false);
+        const fillPct = gaugePercent(rawFill);
 
         return (
           <div className="tank-block" key={row.id}>
@@ -476,7 +476,7 @@ export default function TankDeviceRows({
                 {rem == null
                   ? "количество газа ещё не пришло"
                   : `${liters(rem)} из ${liters(capNum)}`}
-                {fillPct != null ? ` · ${Math.round(fillPct)}%` : ""}
+                {fillPct != null ? ` · ${percentLabel(fillPct)}` : ""}
               </span>
             </div>
 

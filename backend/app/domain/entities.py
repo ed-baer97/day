@@ -25,7 +25,6 @@ class StationCard:
     is_active: bool
     columns_mode: str = "none"
     columns_count: int = 2
-    gas_empty: bool = False
 
 
 @dataclass
@@ -68,6 +67,7 @@ class TankBook:
     calibration: LevelCalibration | None = None
     last_volts: float | None = None
     last_measured_at: datetime | None = None
+    level_logged_at: datetime | None = None
     sensor_watch_liters: float | None = None
     sensor_watch_at: datetime | None = None
     sensor_watch_receipts: float = 0.0
