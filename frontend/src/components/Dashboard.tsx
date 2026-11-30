@@ -325,13 +325,11 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
         </div>
         <div className="dash-kpi">
           <span>{range.inflowTitle}</span>
-          <strong>{range.countsReceipts && totals.inflow > 0 ? liters(totals.inflow) : "—"}</strong>
+          <strong>{totals.inflow > 0 ? liters(totals.inflow) : "—"}</strong>
           <em>
             {totals.inflow > 0
-              ? "принятые поставки"
-              : range.countsReceipts
-                ? "появится, когда будет поставка"
-                : "поставки в книге без даты, за этот срок не считаем"}
+              ? "рост уровня плюс отпуск колонки за это время"
+              : "появится, когда уровень вырастет"}
           </em>
         </div>
         <div className="dash-kpi">
@@ -382,8 +380,8 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
         <section className="dash-card">
           <h3>{range.chartTitle}</h3>
           <p className="dash-muted">
-            {range.countsReceipts && totals.inflow > 0 ? (
-              <>Приход {liters(totals.inflow)} — это поставки. </>
+            {totals.inflow > 0 ? (
+              <>Приход {liters(totals.inflow)} — рост уровня с учётом колонки. </>
             ) : null}
             Линия — газ, который уже был, по замерам датчика.
           </p>

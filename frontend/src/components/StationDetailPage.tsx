@@ -173,37 +173,6 @@ export default function StationDetailPage({
     });
   }, [showColumns, series, devices, range, dispenses, colCount, colMode]);
 
-  const bookSummary = useMemo(() => {
-    const stateList = Object.values(tankStates);
-    if (stateList.length === 0) return null;
-    let calcSum = 0;
-    let calcKnown = false;
-    let actualSum = 0;
-    let actualKnown = false;
-    let receiptsSum = 0;
-    let dispenseSum = 0;
-    for (const st of stateList) {
-      receiptsSum += st.receipts_liters || 0;
-      dispenseSum += st.dispense_liters || 0;
-      if (st.calculated_remainder_liters != null) {
-        calcSum += st.calculated_remainder_liters;
-        calcKnown = true;
-      }
-      if (st.actual_remainder_liters != null) {
-        actualSum += st.actual_remainder_liters;
-        actualKnown = true;
-      }
-    }
-    const delta = calcKnown && actualKnown ? actualSum - calcSum : null;
-    return {
-      calcSum: calcKnown ? calcSum : null,
-      actualSum: actualKnown ? actualSum : null,
-      delta,
-      receiptsSum,
-      dispenseSum,
-    };
-  }, [tankStates]);
-
   if (!station) {
     return (
       <div className="dash">
@@ -372,13 +341,11 @@ export default function StationDetailPage({
         </div>
         <div className="dash-kpi">
           <span>{range.inflowTitle}</span>
-          <strong>{range.countsReceipts && (series?.inflow ?? 0) > 0 ? liters(series?.inflow ?? 0) : "—"}</strong>
+          <strong>{(series?.inflow ?? 0) > 0 ? liters(series?.inflow ?? 0) : "—"}</strong>
           <em>
-            {bookSummary && bookSummary.receiptsSum > 0
-              ? `всего по книге: ${liters(bookSummary.receiptsSum)}`
-              : (series?.inflow ?? 0) > 0
-                ? "принятые поставки"
-                : "появится, когда будет поставка"}
+            {(series?.inflow ?? 0) > 0
+              ? "рост уровня плюс отпуск колонки за это время"
+              : "появится, когда уровень вырастет"}
           </em>
         </div>
         <div className="dash-kpi">
@@ -463,11 +430,9 @@ export default function StationDetailPage({
             <section className="dash-card">
               <h3>{range.chartTitle}</h3>
               <p className="dash-muted">
-                {range.countsReceipts && (series?.inflow ?? 0) > 0 ? (
-                  <>Приход {liters(series?.inflow ?? 0)} — поставка. </>
-                ) : range.countsReceipts ? null : (
-                  "Поставки в книге без даты, за этот срок не считаем. "
-                )}
+                {(series?.inflow ?? 0) > 0 ? (
+                  <>Приход {liters(series?.inflow ?? 0)} — рост уровня с учётом колонки. </>
+                ) : null}
                 На линии газ, который уже был в резервуаре.
                 {sensorSpent != null ? ` Уход по датчику ${liters(sensorSpent)}.` : ""}
                 {dispensedLiters != null ? ` Отпуск колонками ${liters(dispensedLiters)}.` : ""}

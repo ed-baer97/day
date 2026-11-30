@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Sequence
 
 # Полоса ориентира: погрешность Холла и температурный ход СУГ.
 SENSOR_BAND_FLOOR_LITERS = 100.0
@@ -70,6 +71,45 @@ def unmetered_drop_liters(capacity_liters: float | None) -> float:
     if capacity_liters is None or capacity_liters <= 0:
         return UNMETERED_DROP_FLOOR_LITERS
     return max(UNMETERED_DROP_FLOOR_LITERS, capacity_liters * UNMETERED_DROP_CAPACITY_FRACTION)
+
+
+def infer_receipt_liters(
+    readings: Sequence[tuple[datetime, float]],
+    dispenses: Sequence[tuple[datetime, float]],
+    *,
+    noise_liters: float,
+) -> float:
+    """Приход по росту датчика. За время роста добавляется отпуск колонки: налив мог идти вместе со сливом.
+
+    Колебание внутри полосы шума не считается поставкой и не обрывает набор уровня.
+    """
+    if len(readings) < 2:
+        return 0.0
+    noise = max(0.0, float(noise_liters))
+    ordered = sorted((as_utc(at), float(level)) for at, level in readings)
+    sales = sorted((as_utc(at), float(volume)) for at, volume in dispenses if volume > 0)
+    total = 0.0
+    baseline_at, baseline = ordered[0]
+    peak_at, peak = ordered[0]
+
+    def close(at_peak: datetime) -> None:
+        nonlocal total
+        rise = peak - baseline
+        if rise <= noise:
+            return
+        sold = sum(volume for sold_at, volume in sales if baseline_at < sold_at <= at_peak)
+        total += rise + sold
+
+    for at, level in ordered[1:]:
+        if level > peak:
+            peak_at, peak = at, level
+            continue
+        if peak - level > noise:
+            close(peak_at)
+            baseline_at, baseline = at, level
+            peak_at, peak = at, level
+    close(peak_at)
+    return round(total, 3)
 
 
 def as_utc(value: datetime) -> datetime:

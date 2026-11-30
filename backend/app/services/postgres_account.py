@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
 from app.database import SessionLocal
+from app.domain.balance import infer_receipt_liters, sensor_band_liters
 from app.domain.calibration import LevelCalibration
 from app.domain.entities import (
     ShiftColumnSummary,
@@ -818,8 +820,7 @@ def list_level_series(
 ) -> list[StationLevelSeriesOut]:
     """Последний замер резервуара в каждом часе или дне. Сумму по АГЗС собирает витрина.
 
-    inflow_liters — накопленный приход книги по резервуарам станции (Tank.receipts_liters),
-    без фильтрации по интервалу since..until.
+    inflow_liters — рост датчика за период плюс отпуск колонки за время этого роста.
     """
     if not station_ids:
         return []
@@ -866,10 +867,35 @@ def list_level_series(
         """
     ).bindparams(bindparam("station_ids", expanding=True))
     with session() as db:
-        inflow_rows = db.execute(
-            select(Tank.station_id, func.coalesce(func.sum(Tank.receipts_liters), 0.0))
-            .where(Tank.station_id.in_(station_ids))
-            .group_by(Tank.station_id)
+        level_rows = db.execute(
+            select(
+                LevelReading.station_id,
+                LevelReading.tank_id,
+                LevelReading.recorded_at,
+                LevelReading.remainder_liters,
+                Tank.capacity_liters,
+            )
+            .join(Tank, Tank.id == LevelReading.tank_id)
+            .where(
+                LevelReading.station_id.in_(station_ids),
+                LevelReading.recorded_at >= since,
+                LevelReading.recorded_at < until,
+            )
+            .order_by(LevelReading.tank_id, LevelReading.recorded_at)
+        ).all()
+        sale_rows = db.execute(
+            select(
+                DispenseRecord.station_id,
+                DispenseRecord.tank_id,
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at),
+                DispenseRecord.volume_liters,
+            )
+            .where(
+                DispenseRecord.station_id.in_(station_ids),
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) >= since,
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) < until,
+            )
+            .order_by(DispenseRecord.tank_id)
         ).all()
         reading_rows = db.execute(
             series_sql,
@@ -881,14 +907,35 @@ def list_level_series(
                 "station_ids": station_ids,
             },
         ).all()
-    by_station: dict[UUID, StationLevelSeriesOut] = {}
-    for station_id, inflow in inflow_rows:
-        if float(inflow or 0) <= 0:
-            continue
-        by_station[station_id] = StationLevelSeriesOut(
-            station_id=station_id,
-            inflow_liters=float(inflow or 0),
+    readings_by_tank: dict[UUID, list[tuple[datetime, float]]] = defaultdict(list)
+    capacity_by_tank: dict[UUID, float | None] = {}
+    station_of_tank: dict[UUID, UUID] = {}
+    for station_id, tank_id, recorded_at, liters, capacity in level_rows:
+        readings_by_tank[tank_id].append((recorded_at, float(liters)))
+        capacity_by_tank[tank_id] = None if capacity is None else float(capacity)
+        station_of_tank[tank_id] = station_id
+    sales_by_tank: dict[UUID, list[tuple[datetime, float]]] = defaultdict(list)
+    loose_sales: dict[UUID, list[tuple[datetime, float]]] = defaultdict(list)
+    for station_id, tank_id, sold_at, volume in sale_rows:
+        if tank_id is None:
+            loose_sales[station_id].append((sold_at, float(volume)))
+        else:
+            sales_by_tank[tank_id].append((sold_at, float(volume)))
+    tanks_of_station: dict[UUID, list[UUID]] = defaultdict(list)
+    for tank_id, station_id in station_of_tank.items():
+        tanks_of_station[station_id].append(tank_id)
+    for station_id, rows in loose_sales.items():
+        tanks = tanks_of_station.get(station_id) or []
+        if len(tanks) == 1:
+            sales_by_tank[tanks[0]].extend(rows)
+    inflow_by_station: dict[UUID, float] = defaultdict(float)
+    for tank_id, points in readings_by_tank.items():
+        inflow_by_station[station_of_tank[tank_id]] += infer_receipt_liters(
+            points,
+            sales_by_tank.get(tank_id, []),
+            noise_liters=sensor_band_liters(capacity_by_tank.get(tank_id)),
         )
+    by_station: dict[UUID, StationLevelSeriesOut] = {}
     tanks: dict[tuple[UUID, UUID], TankLevelSeriesOut] = {}
     for row in reading_rows:
         station_id = row.station_id
@@ -913,6 +960,8 @@ def list_level_series(
                 liters=float(row.remainder_liters),
             )
         )
+    for station in by_station.values():
+        station.inflow_liters = round(inflow_by_station.get(station.station_id, 0.0), 3)
     return list(by_station.values())
 
 

@@ -141,7 +141,7 @@ class TankLevelSeriesOut(BaseModel):
     tank_id: UUID
     opening_liters: float
     closing_liters: float
-    buckets: list[LevelBucketOut]
+    buckets: list[LevelBucketOut] = Field(default_factory=list)
 
 
 class StationLevelSeriesOut(BaseModel):

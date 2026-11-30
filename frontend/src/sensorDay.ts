@@ -118,7 +118,7 @@ export async function loadNetworkSpan(range: TimeRange): Promise<Map<string, Sen
   const now = new Date();
   const map = new Map<string, SensorDay>();
   for (const station of rows) {
-    const inflow = range.countsReceipts ? station.inflow_liters || 0 : 0;
+    const inflow = station.inflow_liters || 0;
     const series: (number | null)[] = Array(range.labels.length).fill(null);
     let opening = 0;
     let closing = 0;
