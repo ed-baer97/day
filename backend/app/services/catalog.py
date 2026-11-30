@@ -152,6 +152,30 @@ def update_station(
     return station
 
 
+def set_gas_empty(station_id: UUID, empty: bool) -> bool:
+    with _lock:
+        station = next((item for item in _station_cards if item.id == station_id), None)
+        if station is None:
+            raise NotFoundError("Station not found")
+        station.gas_empty = empty
+    persist()
+    invalidate_public_board_cache()
+    return empty
+
+
+def clear_gas_empty_if_refilled(station_id: UUID, fill_percent: float | None) -> None:
+    """Слив снова поднял уровень: подтверждение «газа нет» больше не держит шкалу на нуле."""
+    if fill_percent is None or fill_percent < 1:
+        return
+    with _lock:
+        station = next((item for item in _station_cards if item.id == station_id), None)
+        if station is None or not station.gas_empty:
+            return
+        station.gas_empty = False
+    persist()
+    invalidate_public_board_cache()
+
+
 def delete_station(station_id: UUID) -> None:
     with _lock:
         index = next((i for i, item in enumerate(_station_cards) if item.id == station_id), None)
@@ -261,6 +285,7 @@ def snapshot() -> dict:
                     "is_active": station.is_active,
                     "columns_mode": station.columns_mode,
                     "columns_count": station.columns_count,
+                    "gas_empty": station.gas_empty,
                 }
                 for station in _station_cards
             ],
@@ -298,6 +323,7 @@ def restore_snapshot(data: dict) -> None:
                 or _default_columns_mode(str(row.get("code") or ""), str(row.get("name") or ""))
             ),
             columns_count=int(row["columns_count"]) if row.get("columns_count") is not None else 2,
+            gas_empty=bool(row.get("gas_empty", False)),
         )
         for row in data.get("stations") or []
     ]

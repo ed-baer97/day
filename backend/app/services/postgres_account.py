@@ -106,6 +106,7 @@ def _card(row: Station) -> StationCard:
         is_active=row.is_active,
         columns_mode=getattr(row, "columns_mode", None) or "none",
         columns_count=getattr(row, "columns_count", None) if getattr(row, "columns_count", None) is not None else 2,
+        gas_empty=bool(getattr(row, "gas_empty", False)),
     )
 
 
@@ -205,6 +206,16 @@ def list_all_stations_with_overview() -> list[tuple[StationCard, list[tuple[Tank
             pairs = [(_device(t), _state(t)) for t in sorted_tanks]
             result.append((_card(st), pairs))
         return result
+
+
+def set_gas_empty(station_id: UUID, empty: bool) -> bool:
+    with session() as db:
+        row = db.get(Station, station_id)
+        if row is None:
+            raise NotFoundError("Station not found")
+        row.gas_empty = empty
+        db.commit()
+        return empty
 
 
 def get_station(station_id: UUID) -> StationCard:
@@ -591,6 +602,10 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
                 )
             )
             db.flush()
+        if fill is not None and float(fill) >= 1:
+            station_row = db.get(Station, station_id)
+            if station_row is not None and station_row.gas_empty:
+                station_row.gas_empty = False
     except IntegrityError:
         nested.rollback()
         db.refresh(row)

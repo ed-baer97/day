@@ -12,12 +12,21 @@ export function isLowFill(fill: number | null | undefined): boolean {
   return fill != null && fill < LOW_FILL_PERCENT;
 }
 
+/** Шкала не показывает 0%, пока кассир не подтвердил «Газа нет». */
+export function gaugePercent(fill: number | null | undefined, gasEmpty: boolean): number | null {
+  if (fill == null || Number.isNaN(fill)) return null;
+  const rounded = Math.round(Math.max(0, Math.min(100, fill)));
+  if (gasEmpty && rounded < 1) return 0;
+  return Math.max(1, rounded);
+}
+
 export type LiveLevel = {
   code: string;
   tanks: PublicTank[];
   remainder: number | null;
   capacity: number;
   fill: number | null;
+  gasEmpty: boolean;
   hasReading: boolean;
   measuredAt: string | null;
 };
@@ -29,8 +38,9 @@ export function summarizeLevel(station: PublicStation): LiveLevel {
   const remainder = known.length
     ? known.reduce((sum, tank) => sum + (tank.remainder_liters ?? 0), 0)
     : null;
-  const fill =
-    remainder != null && capacity > 0 ? Math.round((remainder / capacity) * 100) : null;
+  const rawFill = remainder != null && capacity > 0 ? (remainder / capacity) * 100 : null;
+  const gasEmpty = station.gas_empty === true;
+  const fill = gaugePercent(rawFill, gasEmpty);
   const measuredAt =
     tanks
       .map((tank) => tank.measured_at)
@@ -43,6 +53,7 @@ export function summarizeLevel(station: PublicStation): LiveLevel {
     remainder,
     capacity,
     fill,
+    gasEmpty,
     hasReading: remainder != null,
     measuredAt,
   };
@@ -91,6 +102,7 @@ type LevelsApi = {
   period: ViewPeriod;
   setPeriod: (period: ViewPeriod) => void;
   range: TimeRange;
+  reloadLevels: () => Promise<void>;
 };
 
 const LevelsContext = createContext<LevelsApi | null>(null);
@@ -122,30 +134,25 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  useEffect(() => {
-    let live = true;
-    async function load() {
-      try {
-        const rows = await api.publicLevels();
-        if (!live) return;
-        setStations(rows);
-        setUpdatedAt(new Date());
-        setNow(new Date());
-        setError(null);
-      } catch {
-        if (!live) return;
-        setError("Не удалось обновить уровни");
-      } finally {
-        if (live) setLoading(false);
-      }
+  const reloadLevels = useCallback(async () => {
+    try {
+      const rows = await api.publicLevels();
+      setStations(rows);
+      setUpdatedAt(new Date());
+      setNow(new Date());
+      setError(null);
+    } catch {
+      setError("Не удалось обновить уровни");
+    } finally {
+      setLoading(false);
     }
-    void load();
-    const timer = window.setInterval(() => void load(), POLL_MS);
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-    };
   }, []);
+
+  useEffect(() => {
+    void reloadLevels();
+    const timer = window.setInterval(() => void reloadLevels(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [reloadLevels]);
 
   useEffect(() => {
     const ids = stationKey ? stationKey.split("|") : [];
@@ -213,8 +220,20 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
   }, [rawDay, rawKey, selectedKey, byCode, catalog.stations, session, now, range]);
 
   const value = useMemo(
-    () => ({ byCode, stations, updatedAt, loading, error, historyLoading, dayById, period, setPeriod, range }),
-    [byCode, stations, updatedAt, loading, error, historyLoading, dayById, period, setPeriod, range]
+    () => ({
+      byCode,
+      stations,
+      updatedAt,
+      loading,
+      error,
+      historyLoading,
+      dayById,
+      period,
+      setPeriod,
+      range,
+      reloadLevels,
+    }),
+    [byCode, stations, updatedAt, loading, error, historyLoading, dayById, period, setPeriod, range, reloadLevels]
   );
 
   return <LevelsContext.Provider value={value}>{children}</LevelsContext.Provider>;
@@ -227,8 +246,8 @@ function useLevels(): LevelsApi {
 }
 
 export function usePublicLevels() {
-  const { byCode, stations, updatedAt, loading, error } = useLevels();
-  return { byCode, stations, updatedAt, loading, error };
+  const { byCode, stations, updatedAt, loading, error, reloadLevels } = useLevels();
+  return { byCode, stations, updatedAt, loading, error, reloadLevels };
 }
 
 export function useViewPeriod() {

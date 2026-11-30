@@ -189,6 +189,13 @@ def close_shift(station_id: UUID, shift_id: UUID, **kwargs):
     return _close_shift(station_id, shift_id, **kwargs)
 
 
+def set_gas_empty(station_id: UUID, empty: bool) -> bool:
+    from app.services.catalog import set_gas_empty as _set_gas_empty
+
+    get_station(station_id)
+    return _set_gas_empty(station_id, empty)
+
+
 def list_active_stations_with_tanks():
     stations = [station for station in list_stations() if station.is_active]
     return [(station, list_station_tanks_out(station.id)) for station in stations]
@@ -291,6 +298,7 @@ __all__ = [
     "register_tank",
     "rotate_tank_token",
     "set_calibration",
+    "set_gas_empty",
     "tank_by_token",
     "tank_remainder",
     "tank_state",

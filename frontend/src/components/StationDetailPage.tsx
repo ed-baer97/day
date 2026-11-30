@@ -21,6 +21,7 @@ import {
   tenge,
 } from "../format";
 import {
+  gaugePercent,
   isLowFill,
   SensorStatusBadge,
   tankSensorBadge,
@@ -520,11 +521,13 @@ export default function StationDetailPage({
                       const pubTank = live?.tanks.find((t) => t.code === dev.code);
                       const st = tankStates[dev.id];
                       const rem = pubTank?.remainder_liters ?? st?.actual_remainder_liters ?? null;
-                      const pct =
+                      const pct = gaugePercent(
                         pubTank?.fill_percent ??
-                        (rem != null && dev.capacity_liters > 0
-                          ? Math.round((rem / dev.capacity_liters) * 100)
-                          : null);
+                          (rem != null && dev.capacity_liters > 0
+                            ? (rem / dev.capacity_liters) * 100
+                            : null),
+                        live?.gasEmpty ?? false,
+                      );
                       const free =
                         rem != null ? Math.max(0, dev.capacity_liters - rem) : null;
                       return (
@@ -546,7 +549,7 @@ export default function StationDetailPage({
                           </td>
                           <td>
                             <strong className={isLowFill(pct) ? "text-danger" : ""}>
-                              {pct == null ? "—" : `${Math.round(pct)}%`}
+                              {pct == null ? "—" : `${pct}%`}
                             </strong>
                           </td>
                           <td>
@@ -632,8 +635,8 @@ export default function StationDetailPage({
             ) : (
               <div className="st-card-grid">
                 {live.tanks.map((tank) => {
-                  const width =
-                    tank.fill_percent == null ? 0 : Math.max(0, Math.min(100, tank.fill_percent));
+                  const shownFill = gaugePercent(tank.fill_percent, live.gasEmpty);
+                  const width = shownFill ?? 0;
                   const free =
                     tank.remainder_liters != null
                       ? Math.max(0, tank.capacity_liters - tank.remainder_liters)
@@ -653,9 +656,9 @@ export default function StationDetailPage({
                           <h4>Резервуар {tank.code}</h4>
                         </div>
                         <strong
-                          className={`st-grid-pct${isLowFill(tank.fill_percent) ? " text-danger" : ""}`}
+                          className={`st-grid-pct${isLowFill(shownFill) ? " text-danger" : ""}`}
                         >
-                          {tank.fill_percent == null ? "—" : `${Math.round(tank.fill_percent)}%`}
+                          {shownFill == null ? "—" : `${shownFill}%`}
                         </strong>
                       </div>
                       <div className="public-track" aria-hidden="true">

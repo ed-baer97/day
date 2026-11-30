@@ -25,6 +25,7 @@ class StationCard:
     is_active: bool
     columns_mode: str = "none"
     columns_count: int = 2
+    gas_empty: bool = False
 
 
 @dataclass

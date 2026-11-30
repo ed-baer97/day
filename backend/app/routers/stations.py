@@ -6,12 +6,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 
-from app.auth import Principal, require_admin, require_principal, require_station_access
+from app.auth import (
+    Principal,
+    require_admin,
+    require_principal,
+    require_station_access,
+    require_station_cashier,
+)
 from app.domain.errors import ValidationError
 from app.domain.tank_book import summarize_station_tanks
 from app.routers.deps import overview_station_to_out, station_to_out
 from app.schemas.station import (
     AdminStationOverviewOut,
+    GasEmptyIn,
+    GasEmptyOut,
     StationCreate,
     StationDetailOut,
     StationLevelSeriesOut,
@@ -26,6 +34,7 @@ from app.services.account import (
     list_level_series,
     list_station_tanks_out,
     list_stations,
+    set_station_gas_empty,
     update_station,
 )
 
@@ -128,6 +137,16 @@ def patch_station_card(
 def remove_station_card(station_id: UUID, _admin: str = Depends(require_admin)) -> Response:
     delete_station(station_id)
     return Response(status_code=204)
+
+
+@router.post("/{station_id}/gas-empty", response_model=GasEmptyOut)
+def set_station_gas_empty_endpoint(
+    station_id: UUID,
+    body: GasEmptyIn,
+    principal: Principal = Depends(require_principal),
+) -> GasEmptyOut:
+    require_station_cashier(station_id, principal)
+    return GasEmptyOut(gas_empty=set_station_gas_empty(station_id, body.empty))
 
 
 @router.get("/{station_id}", response_model=StationDetailOut)

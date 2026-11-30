@@ -1,6 +1,7 @@
 import type { CatalogStation, CatalogTruck } from "../api/client";
 import { dateTime, liters, phaseLabel, stationRegion } from "../format";
 import {
+  gaugePercent,
   isLowFill,
   SensorStatusBadge,
   tankSensorBadge,
@@ -149,8 +150,10 @@ export default function MapPopup({
                       <span className={`badge ${tankSensorBadge(tank)}`}>
                         {tankSensorLabel(tank)}
                       </span>
-                      <strong className={isLowFill(tank.fill_percent) ? "text-danger" : ""}>
-                        {tank.fill_percent == null ? "—" : `${Math.round(tank.fill_percent)}%`}
+                      <strong className={isLowFill(gaugePercent(tank.fill_percent, live.gasEmpty)) ? "text-danger" : ""}>
+                        {tank.fill_percent == null
+                          ? "—"
+                          : `${gaugePercent(tank.fill_percent, live.gasEmpty)}%`}
                       </strong>
                     </div>
                   </div>

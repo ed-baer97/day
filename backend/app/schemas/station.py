@@ -44,6 +44,14 @@ class StationCreate(BaseModel):
     columns_count: int = Field(default=2, ge=0, le=8)
 
 
+class GasEmptyIn(BaseModel):
+    empty: bool
+
+
+class GasEmptyOut(BaseModel):
+    gas_empty: bool
+
+
 class StationUpdate(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=64)
     name: str | None = Field(default=None, min_length=1, max_length=255)

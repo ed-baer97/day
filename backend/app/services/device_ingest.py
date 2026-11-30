@@ -302,6 +302,7 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
 def accept_level(body: LevelIngest) -> IngestAck:
     station_id, tank_id = require_station_and_tank(body.station_id, body.tank_id)
     key = level_event_key(tank_id, body.recorded_at, body.source_event_id)
+    fill_percent: float | None = None
     with _lock:
         book = _book(station_id, tank_id)
         if key in _seen:
@@ -316,7 +317,7 @@ def accept_level(body: LevelIngest) -> IngestAck:
         heard_at = datetime.now(timezone.utc)
         device = _devices_by_tank.get(tank_id)
         capacity = None if device is None else device.capacity_liters
-        changed, _, _ = apply_level_reading(
+        changed, _, fill_percent = apply_level_reading(
             book,
             body,
             book.calibration,
@@ -336,6 +337,10 @@ def accept_level(body: LevelIngest) -> IngestAck:
             ack = ack_to_schema(build_ingest_ack(book, message="level accepted", entity_id=entity_id))
             invalidate_public_board_cache()
     persist()
+    if fill_percent is not None:
+        from app.services.catalog import clear_gas_empty_if_refilled
+
+        clear_gas_empty_if_refilled(station_id, float(fill_percent))
     return ack
 
 

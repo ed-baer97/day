@@ -20,4 +20,5 @@ class PublicStationOut(BaseModel):
     address: str | None
     lat: float
     lon: float
+    gas_empty: bool = False
     tanks: list[PublicTankOut]
