@@ -224,9 +224,11 @@ export default function StationDetailPage({
     <div className="dash">
       <div className="st-detail-nav">
         <div className="st-detail-nav-main">
-          <button type="button" className="btn secondary small" onClick={onBack}>
-            {owner ? "← Мои АГЗС" : "← Все АГЗС"}
-          </button>
+          {owner && stations.length < 2 ? null : (
+            <button type="button" className="btn secondary small" onClick={onBack}>
+              {owner ? "← Мои АГЗС" : "← Все АГЗС"}
+            </button>
+          )}
           {onSelectStation && stations.length > 1 ? (
             <div className="st-Detail-switcher">
               <button

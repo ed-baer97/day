@@ -57,6 +57,8 @@ export default function Topbar({
   const canMap = screenFor(session, "map") === "map";
   const canSupply = screenFor(session, "supply") === "supply";
   const canAdmin = screenFor(session, "admin") === "admin";
+  const showDashboardNav = canDashboard && !(caps.owner && stations.length < 2);
+  const showNav = canCashier || showDashboardNav || canMap || canSupply || canAdmin;
 
   useEffect(() => {
     function onDocClick(event: MouseEvent) {
@@ -116,6 +118,7 @@ export default function Topbar({
         </div>
       </div>
 
+      {showNav ? (
       <nav className="nav-pages" aria-label="Разделы">
         {canCashier ? (
           <button
@@ -126,7 +129,7 @@ export default function Topbar({
             Смена и колонки
           </button>
         ) : null}
-        {canDashboard ? (
+        {showDashboardNav ? (
           <button
             type="button"
             className={`nav-page${screen === "dashboard" ? " active" : ""}`}
@@ -163,8 +166,9 @@ export default function Topbar({
           </button>
         ) : null}
       </nav>
+      ) : null}
 
-      {canDashboard ? (
+      {showDashboardNav ? (
       <div className="quick-jumper" ref={quickRef}>
         <button
           type="button"

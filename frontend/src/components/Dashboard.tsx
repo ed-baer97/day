@@ -62,6 +62,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
     () => (owner ? catalog.stations : catalog.stations.filter((row) => row.is_active)),
     [catalog.stations, owner]
   );
+  const showFleet = !owner || stations.length > 1;
   const day = useSensorDay(stations.map((row) => row.id));
 
   const [query, setQuery] = useState("");
@@ -284,11 +285,24 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
           </p>
           <h2>
             {owner
-              ? `Мои заправки (${totals.all})`
+              ? showFleet
+                ? `Мои заправки (${totals.all})`
+                : (stations[0]?.name ?? "Кабинет")
               : `Контроль сети АГЗС по датчикам (${totals.all})`}
           </h2>
         </div>
-        <PeriodSwitch />
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {owner && !showFleet && stations[0] ? (
+            <button
+              type="button"
+              className="btn secondary small"
+              onClick={() => onOpenStation(stations[0].id)}
+            >
+              Карточка заправки
+            </button>
+          ) : null}
+          <PeriodSwitch />
+        </div>
       </header>
 
       <div className="dash-kpis">
@@ -347,6 +361,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
       </div>
 
       <div className="dash-charts">
+        {showFleet ? (
         <section className="dash-card">
           <div className="card-head-inline">
             <h3>Сравнение АГЗС</h3>
@@ -384,6 +399,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
             <BarChart labels={chartData.labels} series={chartData.series} />
           )}
         </section>
+        ) : null}
         <section className="dash-card">
           <h3>{range.chartTitle}</h3>
           <p className="dash-muted">
@@ -405,6 +421,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
         </section>
       </div>
 
+      {showFleet ? (
       <section className="dash-section">
         <div className="st-nav-toolbar">
           <div className="st-nav-top">
@@ -673,6 +690,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
           </div>
         ) : null}
       </section>
+      ) : null}
 
       {owner ? (
         <div style={{ marginTop: 18 }}>

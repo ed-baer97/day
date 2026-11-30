@@ -243,6 +243,9 @@
   gap: 12px;
   margin-bottom: 28px;
 }
+.dash-charts > :only-child {
+  grid-column: 1 / -1;
+}
 
 .chart svg {
   display: block;
