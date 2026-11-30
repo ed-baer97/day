@@ -197,6 +197,7 @@ export default function App() {
   const [dashSection, setDashSection] = useState<DashSection>("summary");
   const [stationTab, setStationTab] = useState<StationTab>("overview");
   const [menuOpen, setMenuOpen] = useDrawer();
+  const [sideCollapsed, setSideCollapsed] = useState(false);
   const owner = caps.owner;
   const showFleet = !owner || stations.length > 1;
   const soleStationId = owner && catalog.ready && stations.length === 1 ? stations[0].id : null;
@@ -263,7 +264,7 @@ export default function App() {
   const canOpenMap = screenFor(session, "map") === "map";
 
   return (
-    <div className={menuOpen ? "app menu-open" : "app"}>
+    <div className={["app", menuOpen ? "menu-open" : "", sideCollapsed ? "side-collapsed" : ""].filter(Boolean).join(" ")}>
       <Topbar
         session={session}
         screen={screen}
@@ -284,7 +285,14 @@ export default function App() {
           go(emptyRoute("landing"));
         }}
         menuOpen={menuOpen}
-        onToggleMenu={menuAvailable ? () => setMenuOpen((open) => !open) : undefined}
+        onToggleMenu={
+          menuAvailable
+            ? () => {
+                if (window.matchMedia("(min-width: 901px)").matches) setSideCollapsed(false);
+                else setMenuOpen((open) => !open);
+              }
+            : undefined
+        }
       />
       <div className="app-frame">
         {menuOpen ? (
@@ -310,6 +318,10 @@ export default function App() {
           }
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
+          onHide={() => {
+            if (window.matchMedia("(min-width: 901px)").matches) setSideCollapsed(true);
+            else setMenuOpen(false);
+          }}
         />
         <div className="app-content">
       {screen === "cashier" ? (

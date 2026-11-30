@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 
 export function useDrawer() {
   const [open, setOpen] = useState(false);
@@ -33,9 +33,15 @@ export function MenuButton({ pressed, onClick }: { pressed: boolean; onClick: ()
   );
 }
 
-export function DrawerClose({ onClick }: { onClick: () => void }) {
+export function DrawerClose({
+  onClick,
+  label = "Закрыть меню",
+}: {
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  label?: string;
+}) {
   return (
-    <button type="button" className="drawer-close" aria-label="Закрыть меню" onClick={onClick}>
+    <button type="button" className="drawer-close" aria-label={label} onClick={onClick}>
       ×
     </button>
   );

@@ -21,6 +21,7 @@ export default function SideNav({
   onOpenAdminTab,
   open,
   onClose,
+  onHide,
 }: {
   session: AdminSession;
   screen: AppScreen;
@@ -37,6 +38,7 @@ export default function SideNav({
   onOpenAdminTab: (tab: AdminRouteTab) => void;
   open: boolean;
   onClose: () => void;
+  onHide: () => void;
 }) {
   const canMap = screenFor(session, "map") === "map";
   const canSupply = screenFor(session, "supply") === "supply";
@@ -53,7 +55,13 @@ export default function SideNav({
       <nav className="admin-nav" aria-label="Разделы" onClick={onClose}>
         <div className="drawer-head">
           <p className="kicker">Разделы</p>
-          <DrawerClose onClick={onClose} />
+          <DrawerClose
+            label="Скрыть разделы"
+            onClick={(event) => {
+              event.stopPropagation();
+              onHide();
+            }}
+          />
         </div>
         {stationTabs.map((item) => {
           const active = screen === "dashboard" && stationTab === item.id;

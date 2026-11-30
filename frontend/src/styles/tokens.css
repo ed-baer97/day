@@ -333,6 +333,42 @@ select {
   .app:has(.app-side) .admin-shell.station-tabs-external > .admin-nav {
     display: none;
   }
+  .app.side-collapsed:has(.app-side) .app-frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app.side-collapsed .app-side {
+    display: none;
+  }
+  .app.side-collapsed .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .app-side .admin-nav button.drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 28px;
+    line-height: 1;
+    cursor: pointer;
+  }
 }
 
 .menu-toggle,
