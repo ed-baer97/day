@@ -279,8 +279,10 @@ select {
 }
 
 .menu-toggle,
-.drawer-close,
 .drawer-backdrop {
+  display: none;
+}
+.admin-nav button.drawer-close {
   display: none;
 }
 .menu-bars {
@@ -335,12 +337,15 @@ select {
   .menu-toggle.open .menu-bars span:nth-child(3) {
     transform: translateY(-7px) rotate(-45deg);
   }
-  .drawer-close {
+  .app-side.open .admin-nav button.drawer-close,
+  .admin-shell.menu-open > .drawer-nav button.drawer-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex: none;
     width: 36px;
     height: 36px;
+    padding: 0;
     border: 0;
     border-radius: 10px;
     background: transparent;
@@ -348,10 +353,6 @@ select {
     font-size: 28px;
     line-height: 1;
     cursor: pointer;
-  }
-  .app-side:not(.open) .drawer-close,
-  .admin-shell:not(.menu-open) > .drawer-nav .drawer-close {
-    display: none;
   }
   .drawer-backdrop {
     display: block;
