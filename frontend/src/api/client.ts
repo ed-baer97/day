@@ -1,9 +1,7 @@
 import type {
   BatchTrail,
   DiscrepancyEvent,
-  MapOverview,
   StationDetail,
-  TruckDetail,
 } from "../types";
 import { expireSession, readSession, type AdminSession } from "../session";
 
@@ -398,7 +396,6 @@ export const api = {
       /* игнорируем при недоступности сервера */
     }
   },
-  mapOverview: () => getJson<MapOverview>("/map/overview"),
   stations: () => getJson<CatalogStation[]>("/stations"),
   stationsOverview: () => getJson<AdminStationOverview[]>("/stations/overview"),
   stationUsers: (stationId: string) => getJson<StationUser[]>("/stations/" + stationId + "/users"),
@@ -608,7 +605,6 @@ export const api = {
       body
     );
   },
-  truck: (id: string) => getJson<TruckDetail>(`/trucks/${id}`),
   station: (id: string) => getJson<StationDetail>(`/stations/${id}`),
   trailByCode: (code: string) =>
     getJson<BatchTrail>(`/batches/by-code/${encodeURIComponent(code)}/trail`),

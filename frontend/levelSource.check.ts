@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { LevelReading } from "./src/api/client";
-import { isLowFill, LOW_FILL_PERCENT, summarizeLevel } from "./src/liveLevels";
+import { gaugePercent, isLowFill, LOW_FILL_PERCENT, summarizeLevel } from "./src/liveLevels";
 import { resolveRange, shiftPeriod, todayPeriod } from "./src/period";
 import { chartOf, spanFromReadings, withLiveRemainder } from "./src/sensorDay";
 
@@ -47,7 +47,6 @@ assert.equal(withLiveRemainder(day, null, now), day);
 const past = resolveRange({ preset: "day", day: "2026-11-03" }, now);
 const pastSpan = spanFromReadings([reading(new Date(2026, 10, 3, 12, 0, 0), 7000)], past, now);
 assert.equal(past.includesNow, false);
-assert.equal(past.countsReceipts, false);
 assert.equal(withLiveRemainder(pastSpan, 1000, now).closing, 7000);
 assert.equal(pastSpan.series[12], 7000);
 assert.equal(pastSpan.series[23], 7000);
@@ -100,5 +99,10 @@ assert.equal(isLowFill(summary.fill), false);
 assert.equal(isLowFill(LOW_FILL_PERCENT - 1), true);
 assert.equal(isLowFill(LOW_FILL_PERCENT), false);
 assert.equal(isLowFill(null), false);
+assert.equal(gaugePercent(0, false), 1);
+assert.equal(gaugePercent(0.6, false), 1);
+assert.equal(gaugePercent(0.6, true), 0);
+assert.equal(gaugePercent(1.0, true), 0);
+assert.equal(gaugePercent(1.2, true), 1);
 
 console.log("level source ok");

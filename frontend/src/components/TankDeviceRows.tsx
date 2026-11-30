@@ -11,7 +11,7 @@ import { useAuth } from "../auth";
 import { useCatalog } from "../catalog";
 import { messageOf } from "../errors";
 import { liters } from "../format";
-import { tankSensorBadge, tankSensorLabel, usePublicLevels } from "../liveLevels";
+import { gaugePercent, tankSensorBadge, tankSensorLabel, usePublicLevels } from "../liveLevels";
 import ConfirmModal from "./ConfirmModal";
 import { useToast } from "./Toast";
 
@@ -437,10 +437,11 @@ export default function TankDeviceRows({
         const ov = initialStates?.find((item) => item.id === row.id);
         const rem = measured?.remainder_liters ?? ov?.actual_remainder_liters ?? row.actualLiters;
         const capNum = Number(row.capacity) || 0;
-        const fillPct =
+        const rawFill =
           measured?.fill_percent ??
           ov?.fill_percent ??
-          (rem != null && capNum > 0 ? Math.round((rem / capNum) * 100) : null);
+          (rem != null && capNum > 0 ? (rem / capNum) * 100 : null);
+        const fillPct = gaugePercent(rawFill, live?.gasEmpty ?? false);
 
         return (
           <div className="tank-block" key={row.id}>

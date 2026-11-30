@@ -28,6 +28,7 @@ from app.services.catalog import (
     get_truck,
     list_stations,
     list_trucks,
+    set_gas_empty as _set_gas_empty,
     update_station,
     update_truck,
 )
@@ -190,8 +191,6 @@ def close_shift(station_id: UUID, shift_id: UUID, **kwargs):
 
 
 def set_gas_empty(station_id: UUID, empty: bool) -> bool:
-    from app.services.catalog import set_gas_empty as _set_gas_empty
-
     get_station(station_id)
     return _set_gas_empty(station_id, empty)
 
@@ -218,15 +217,11 @@ def list_level_series(
     bucket: str,
     offset_minutes: int,
 ) -> list[StationLevelSeriesOut]:
-    """В памяти журнал замеров не хранится. Приход (накопленный по книге) отдаём без отдельных запросов."""
-    del since, until, bucket, offset_minutes
+    """В памяти журнал замеров не хранится. Приход отдаём только по приёмкам внутри окна since..until."""
+    del bucket, offset_minutes
     rows: list[StationLevelSeriesOut] = []
     for station_id in station_ids:
-        inflow = 0.0
-        for device in list_tank_devices(station_id):
-            state = tank_state_or_none(station_id, device.tank_id)
-            if state is not None:
-                inflow += float(state.receipts_liters or 0)
+        inflow = list_receipt_volume(station_id, since=since, until=until)
         if inflow <= 0:
             continue
         rows.append(StationLevelSeriesOut(station_id=station_id, inflow_liters=inflow))

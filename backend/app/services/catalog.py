@@ -164,8 +164,8 @@ def set_gas_empty(station_id: UUID, empty: bool) -> bool:
 
 
 def clear_gas_empty_if_refilled(station_id: UUID, fill_percent: float | None) -> None:
-    """Слив снова поднял уровень: подтверждение «газа нет» больше не держит шкалу на нуле."""
-    if fill_percent is None or fill_percent < 1:
+    """Слив снова поднял уровень выше порога 1%: подтверждение «газа нет» больше не держит шкалу на нуле."""
+    if fill_percent is None or fill_percent <= 1:
         return
     with _lock:
         station = next((item for item in _station_cards if item.id == station_id), None)

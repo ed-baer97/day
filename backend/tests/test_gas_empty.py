@@ -15,6 +15,8 @@ def test_public_board_keeps_cashier_empty_flag():
         assert published.gas_empty is True
         clear_gas_empty_if_refilled(station.id, 0.4)
         assert next(row for row in list_stations() if row.id == station.id).gas_empty is True
+        clear_gas_empty_if_refilled(station.id, 1.0)
+        assert next(row for row in list_stations() if row.id == station.id).gas_empty is True
         clear_gas_empty_if_refilled(station.id, 2)
         assert next(row for row in list_stations() if row.id == station.id).gas_empty is False
     finally:

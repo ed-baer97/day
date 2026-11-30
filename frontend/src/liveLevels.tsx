@@ -15,9 +15,9 @@ export function isLowFill(fill: number | null | undefined): boolean {
 /** Шкала не показывает 0%, пока кассир не подтвердил «Газа нет». */
 export function gaugePercent(fill: number | null | undefined, gasEmpty: boolean): number | null {
   if (fill == null || Number.isNaN(fill)) return null;
-  const rounded = Math.round(Math.max(0, Math.min(100, fill)));
-  if (gasEmpty && rounded < 1) return 0;
-  return Math.max(1, rounded);
+  const clamped = Math.max(0, Math.min(100, fill));
+  if (gasEmpty && clamped <= 1) return 0;
+  return Math.max(1, Math.round(clamped));
 }
 
 export type LiveLevel = {

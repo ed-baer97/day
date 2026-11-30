@@ -10,32 +10,6 @@ export interface MapPoint {
   meta?: Record<string, unknown> | null;
 }
 
-export interface MapOverview {
-  generated_at: string;
-  points: MapPoint[];
-  active_trips: number;
-  open_events: number;
-}
-
-export interface TruckDetail {
-  id: string;
-  plate_number: string;
-  capacity_liters: number;
-  carrier_name?: string | null;
-  status: string;
-  lat?: number | null;
-  lon?: number | null;
-  recorded_at?: string | null;
-  supplier_name?: string | null;
-  origin_name?: string | null;
-  destination_name?: string | null;
-  cargo_volume_liters?: number | null;
-  departed_at?: string | null;
-  arrived_at?: string | null;
-  trip_status?: string | null;
-  recent_positions?: { lat: number; lon: number; recorded_at: string }[];
-}
-
 export type LinkQuality = "good" | "fair" | "weak";
 export type SensorStatus = "ok" | "warn" | "offline";
 

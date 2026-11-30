@@ -4,6 +4,7 @@ import { useAuth } from "../auth";
 import { useCatalog } from "../catalog";
 import { dateTime, liters, REGIONS, shortStationName, stationRegion } from "../format";
 import {
+  gaugePercent,
   isLowFill,
   LOW_FILL_PERCENT,
   SensorStatusBadge,
@@ -126,7 +127,13 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
       }
       inflow += row.inflow;
     }
-    const avgFill = capSum > 0 ? Math.round((litersSum / capSum) * 100) : 0;
+    const rowsWithReading = rows.filter((row) => row.gas != null);
+    const allGasEmpty =
+      rowsWithReading.length > 0 && rowsWithReading.every((row) => row.live?.gasEmpty === true);
+    const avgFill =
+      capSum > 0 && rowsWithReading.length > 0
+        ? (gaugePercent((litersSum / capSum) * 100, allGasEmpty) ?? 0)
+        : 0;
     return {
       litersSum,
       capSum,

@@ -17,8 +17,6 @@ export type TimeRange = {
   start: Date;
   end: Date;
   includesNow: boolean;
-  /** Книга поставок не режется по дате — показываем её только за сегодняшний день. */
-  countsReceipts: boolean;
   buckets: TimeBucket[];
   labels: string[];
   title: string;
@@ -143,7 +141,6 @@ export function resolveRange(period: ViewPeriod, now = new Date()): TimeRange {
       start: anchor,
       end,
       includesNow: isToday,
-      countsReceipts: isToday,
       buckets: hourBuckets(anchor),
       title,
       expenseTitle: isToday ? "Расход сегодня" : `Расход за ${title}`,
@@ -165,7 +162,6 @@ export function resolveRange(period: ViewPeriod, now = new Date()): TimeRange {
       start,
       end,
       includesNow,
-      countsReceipts: false,
       buckets: dayBuckets(start, 7),
       title,
       expenseTitle: `Расход за неделю ${title}`,
@@ -187,7 +183,6 @@ export function resolveRange(period: ViewPeriod, now = new Date()): TimeRange {
     start,
     end,
     includesNow,
-    countsReceipts: false,
     buckets: dayBuckets(start, days),
     title,
     expenseTitle: `Расход за ${title}`,

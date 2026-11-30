@@ -14,7 +14,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import bindparam, func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -602,10 +602,18 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
                 )
             )
             db.flush()
-        if fill is not None and float(fill) >= 1:
             station_row = db.get(Station, station_id)
             if station_row is not None and station_row.gas_empty:
-                station_row.gas_empty = False
+                station_tanks = list(db.scalars(select(Tank).where(Tank.station_id == station_id)).all())
+                total_cap = sum(float(t.capacity_liters or 0) for t in station_tanks)
+                known = [float(t.actual_remainder_liters) for t in station_tanks if t.actual_remainder_liters is not None]
+                station_fill = (
+                    (sum(known) / total_cap * 100)
+                    if (total_cap > 0 and known)
+                    else (float(fill) if fill is not None else None)
+                )
+                if station_fill is not None and station_fill > 1:
+                    station_row.gas_empty = False
     except IntegrityError:
         nested.rollback()
         db.refresh(row)
@@ -825,103 +833,24 @@ def local_bucket_to_utc(bucket: datetime, offset_minutes: int) -> datetime:
     return naive.replace(tzinfo=timezone.utc) - timedelta(minutes=offset_minutes)
 
 
-def list_level_series(
-    station_ids: list[UUID],
+def _bucket_start_utc(recorded_at: datetime, bucket: str, offset_minutes: int) -> datetime:
+    """Округляет UTC-штамп замера вниз до начала часа или дня в местном поясе и возвращает UTC."""
+    utc_dt = recorded_at if recorded_at.tzinfo is not None else recorded_at.replace(tzinfo=timezone.utc)
+    local_dt = utc_dt.astimezone(timezone.utc) + timedelta(minutes=offset_minutes)
+    if bucket == "day":
+        truncated = local_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    else:
+        truncated = local_dt.replace(minute=0, second=0, microsecond=0)
+    return local_bucket_to_utc(truncated, offset_minutes)
+
+
+def _build_station_level_series(
+    level_rows: list[tuple[UUID, UUID, datetime, float, float | None]],
+    sale_rows: list[tuple[UUID, UUID | None, datetime, float]],
     *,
-    since: datetime,
-    until: datetime,
     bucket: str,
     offset_minutes: int,
 ) -> list[StationLevelSeriesOut]:
-    """Последний замер резервуара в каждом часе или дне. Сумму по АГЗС собирает витрина.
-
-    inflow_liters — рост датчика за период плюс отпуск колонки за время этого роста.
-    """
-    if not station_ids:
-        return []
-    series_sql = text(
-        """
-        WITH scoped AS (
-            SELECT station_id,
-                   tank_id,
-                   remainder_liters,
-                   recorded_at,
-                   date_trunc(
-                       CASE WHEN :bucket = 'day' THEN 'day' ELSE 'hour' END,
-                       recorded_at AT TIME ZONE 'UTC' + (:offset_minutes * interval '1 minute')
-                   ) AS bucket
-            FROM level_readings
-            WHERE recorded_at >= :since
-              AND recorded_at < :until
-              AND station_id IN :station_ids
-        ),
-        buckets AS (
-            SELECT DISTINCT ON (tank_id, bucket)
-                   station_id, tank_id, bucket, remainder_liters
-            FROM scoped
-            ORDER BY tank_id, bucket, recorded_at DESC
-        ),
-        opening AS (
-            SELECT DISTINCT ON (tank_id)
-                   tank_id, remainder_liters AS opening_liters
-            FROM scoped
-            ORDER BY tank_id, recorded_at ASC
-        ),
-        closing AS (
-            SELECT DISTINCT ON (tank_id)
-                   tank_id, remainder_liters AS closing_liters
-            FROM scoped
-            ORDER BY tank_id, recorded_at DESC
-        )
-        SELECT b.station_id, b.tank_id, b.bucket, b.remainder_liters,
-               o.opening_liters, c.closing_liters
-        FROM buckets b
-        JOIN opening o ON o.tank_id = b.tank_id
-        JOIN closing c ON c.tank_id = b.tank_id
-        ORDER BY b.station_id, b.tank_id, b.bucket
-        """
-    ).bindparams(bindparam("station_ids", expanding=True))
-    with session() as db:
-        level_rows = db.execute(
-            select(
-                LevelReading.station_id,
-                LevelReading.tank_id,
-                LevelReading.recorded_at,
-                LevelReading.remainder_liters,
-                Tank.capacity_liters,
-            )
-            .join(Tank, Tank.id == LevelReading.tank_id)
-            .where(
-                LevelReading.station_id.in_(station_ids),
-                LevelReading.recorded_at >= since,
-                LevelReading.recorded_at < until,
-            )
-            .order_by(LevelReading.tank_id, LevelReading.recorded_at)
-        ).all()
-        sale_rows = db.execute(
-            select(
-                DispenseRecord.station_id,
-                DispenseRecord.tank_id,
-                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at),
-                DispenseRecord.volume_liters,
-            )
-            .where(
-                DispenseRecord.station_id.in_(station_ids),
-                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) >= since,
-                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) < until,
-            )
-            .order_by(DispenseRecord.tank_id)
-        ).all()
-        reading_rows = db.execute(
-            series_sql,
-            {
-                "bucket": bucket,
-                "offset_minutes": offset_minutes,
-                "since": since,
-                "until": until,
-                "station_ids": station_ids,
-            },
-        ).all()
     readings_by_tank: dict[UUID, list[tuple[datetime, float]]] = defaultdict(list)
     capacity_by_tank: dict[UUID, float | None] = {}
     station_of_tank: dict[UUID, UUID] = {}
@@ -943,41 +872,85 @@ def list_level_series(
         tanks = tanks_of_station.get(station_id) or []
         if len(tanks) == 1:
             sales_by_tank[tanks[0]].extend(rows)
-    inflow_by_station: dict[UUID, float] = defaultdict(float)
-    for tank_id, points in readings_by_tank.items():
-        inflow_by_station[station_of_tank[tank_id]] += infer_receipt_liters(
-            points,
-            sales_by_tank.get(tank_id, []),
-            noise_liters=sensor_band_liters(capacity_by_tank.get(tank_id)),
-        )
+
     by_station: dict[UUID, StationLevelSeriesOut] = {}
-    tanks: dict[tuple[UUID, UUID], TankLevelSeriesOut] = {}
-    for row in reading_rows:
-        station_id = row.station_id
+    for tank_id, points in readings_by_tank.items():
+        station_id = station_of_tank[tank_id]
         station = by_station.get(station_id)
         if station is None:
             station = StationLevelSeriesOut(station_id=station_id, inflow_liters=0.0)
             by_station[station_id] = station
-        key = (station_id, row.tank_id)
-        tank = tanks.get(key)
-        if tank is None:
-            tank = TankLevelSeriesOut(
-                tank_id=row.tank_id,
-                opening_liters=float(row.opening_liters),
-                closing_liters=float(row.closing_liters),
-            )
-            tanks[key] = tank
-            station.tanks.append(tank)
-        bucket_at = row.bucket if isinstance(row.bucket, datetime) else datetime.fromisoformat(str(row.bucket))
-        tank.buckets.append(
-            LevelBucketOut(
-                start=local_bucket_to_utc(bucket_at, offset_minutes),
-                liters=float(row.remainder_liters),
+        inflow = infer_receipt_liters(
+            points,
+            sales_by_tank.get(tank_id, []),
+            noise_liters=sensor_band_liters(capacity_by_tank.get(tank_id)),
+        )
+        station.inflow_liters = round(station.inflow_liters + inflow, 3)
+        bucket_map: dict[datetime, float] = {}
+        for recorded_at, liters in points:
+            bucket_map[_bucket_start_utc(recorded_at, bucket, offset_minutes)] = liters
+        station.tanks.append(
+            TankLevelSeriesOut(
+                tank_id=tank_id,
+                opening_liters=points[0][1],
+                closing_liters=points[-1][1],
+                buckets=[LevelBucketOut(start=start, liters=liters) for start, liters in bucket_map.items()],
             )
         )
-    for station in by_station.values():
-        station.inflow_liters = round(inflow_by_station.get(station.station_id, 0.0), 3)
     return list(by_station.values())
+
+
+def list_level_series(
+    station_ids: list[UUID],
+    *,
+    since: datetime,
+    until: datetime,
+    bucket: str,
+    offset_minutes: int,
+) -> list[StationLevelSeriesOut]:
+    """Последний замер резервуара в каждом часе или дне. Сумму по АГЗС собирает витрина.
+
+    inflow_liters — рост датчика за период плюс отпуск колонки за время этого роста.
+    """
+    if not station_ids:
+        return []
+    with session() as db:
+        level_rows = db.execute(
+            select(
+                LevelReading.station_id,
+                LevelReading.tank_id,
+                LevelReading.recorded_at,
+                LevelReading.remainder_liters,
+                Tank.capacity_liters,
+            )
+            .outerjoin(Tank, Tank.id == LevelReading.tank_id)
+            .where(
+                LevelReading.station_id.in_(station_ids),
+                LevelReading.recorded_at >= since,
+                LevelReading.recorded_at < until,
+            )
+            .order_by(LevelReading.station_id, LevelReading.tank_id, LevelReading.recorded_at)
+        ).all()
+        sale_rows = db.execute(
+            select(
+                DispenseRecord.station_id,
+                DispenseRecord.tank_id,
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at),
+                DispenseRecord.volume_liters,
+            )
+            .where(
+                DispenseRecord.station_id.in_(station_ids),
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) >= since,
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) < until,
+            )
+            .order_by(DispenseRecord.tank_id)
+        ).all()
+    return _build_station_level_series(
+        level_rows,
+        sale_rows,
+        bucket=bucket,
+        offset_minutes=offset_minutes,
+    )
 
 
 def list_dispense_records(
@@ -995,7 +968,7 @@ def list_dispense_records(
             query = query.where(effective_at >= stamp)
         if until is not None:
             stamp_until = until if until.tzinfo is not None else until.replace(tzinfo=timezone.utc)
-            query = query.where(effective_at <= stamp_until)
+            query = query.where(effective_at < stamp_until)
         rows = list(db.scalars(query.order_by(DispenseRecord.started_at.desc()).limit(limit)).all())
     return [
         build_dispense_out(
@@ -1021,7 +994,7 @@ def list_receipt_volume(station_id: UUID, *, since: datetime, until: datetime) -
             select(func.coalesce(func.sum(ReceiptRecord.volume_liters), 0.0)).where(
                 ReceiptRecord.station_id == station_id,
                 ReceiptRecord.recorded_at >= since_utc,
-                ReceiptRecord.recorded_at <= until_utc,
+                ReceiptRecord.recorded_at < until_utc,
             )
         )
     return round(float(total or 0.0), 3)
@@ -1877,6 +1850,7 @@ def import_memory_snapshot(data: dict) -> None:
                     is_active=bool(row.get("is_active", True)),
                     columns_mode=str(row.get("columns_mode") or default_mode),
                     columns_count=int(row["columns_count"]) if row.get("columns_count") is not None else 2,
+                    gas_empty=bool(row.get("gas_empty", False)),
                 )
             )
         for row in (catalog_data or {}).get("trucks") or []:
