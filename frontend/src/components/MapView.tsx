@@ -255,6 +255,8 @@ export default function MapView({
 
     for (const p of points) {
       const isAlert = p.status === "alert" || p.name.startsWith("⚠");
+      const isOffline = p.status === "offline";
+      const markerTone = isAlert ? "alert" : isOffline ? "offline" : p.kind;
       const selected = selectedId === p.id;
       let marker = markers.current.get(p.id);
       const asDot = markerStyle === "dot" && p.kind === "truck" && !isAlert;
@@ -302,7 +304,7 @@ export default function MapView({
         } else {
           const el = document.createElement("button");
           el.type = "button";
-          el.className = `map-marker ${isAlert ? "alert" : p.kind}${selected ? " selected" : ""}`;
+          el.className = `map-marker ${markerTone}${selected ? " selected" : ""}`;
           el.title = p.name;
           el.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -326,7 +328,7 @@ export default function MapView({
           const lab = el.querySelector(".truck-label");
           if (lab) lab.textContent = p.name;
         } else {
-          el.className = `maplibregl-marker map-marker ${isAlert ? "alert" : p.kind}${selected ? " selected" : ""}`;
+          el.className = `maplibregl-marker map-marker ${markerTone}${selected ? " selected" : ""}`;
           el.title = p.name;
         }
       }

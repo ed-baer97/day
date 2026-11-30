@@ -41,21 +41,6 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
     return () => window.removeEventListener("keydown", onKey);
   }, [authOpen]);
 
-  const publicMapPoints = useMemo<MapPoint[]>(
-    () =>
-      levels
-        .filter((station) => station.lat != null && station.lon != null)
-        .map((station) => ({
-          id: station.code,
-          kind: "station" as const,
-          name: station.name,
-          lat: station.lat as number,
-          lon: station.lon as number,
-          status: "active",
-        })),
-    [levels]
-  );
-
   const enrichedStations = useMemo(() => {
     return levels.map((station) => {
       const live = byCode.get(station.code) ?? summarizeLevel(station);
@@ -72,30 +57,50 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
     });
   }, [levels, byCode]);
 
+  const liveStations = useMemo(
+    () => enrichedStations.filter((item) => item.online),
+    [enrichedStations]
+  );
+
+  const publicMapPoints = useMemo<MapPoint[]>(
+    () =>
+      enrichedStations
+        .filter((item) => item.station.lat != null && item.station.lon != null)
+        .map((item) => ({
+          id: item.station.code,
+          kind: "station" as const,
+          name: item.station.name,
+          lat: item.station.lat as number,
+          lon: item.station.lon as number,
+          status: item.online ? "active" : "offline",
+        })),
+    [enrichedStations]
+  );
+
   const publicTotals = useMemo(() => {
     let litersSum = 0;
     let plenty = 0;
-    for (const item of enrichedStations) {
+    for (const item of liveStations) {
       if (item.live.remainder != null) litersSum += item.live.remainder;
       if (item.hasReading && !isLowFill(item.live.fill)) plenty++;
     }
     return {
-      all: enrichedStations.length,
+      all: liveStations.length,
       litersSum,
       plenty,
     };
-  }, [enrichedStations]);
+  }, [liveStations]);
 
   const regionStats = useMemo(() => {
     return REGIONS.map((region) => ({
       region,
-      count: enrichedStations.filter((item) => item.region === region).length,
+      count: liveStations.filter((item) => item.region === region).length,
     })).filter((row) => row.count > 0);
-  }, [enrichedStations]);
+  }, [liveStations]);
 
   const visibleStations = useMemo(() => {
     const query = stationQuery.trim().toLowerCase();
-    const filtered = enrichedStations.filter(({ station, live, region, hasReading }) => {
+    const filtered = liveStations.filter(({ station, live, region, hasReading }) => {
       if (query) {
         const hit = [station.name, station.address, station.code, region].some((part) =>
           part?.toLowerCase().includes(query)
@@ -119,7 +124,7 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
         a.station.name.localeCompare(b.station.name, "ru")
       );
     });
-  }, [enrichedStations, stationQuery, regionFilter, availFilter, sortBy]);
+  }, [liveStations, stationQuery, regionFilter, availFilter, sortBy]);
 
   const hasFilters = Boolean(stationQuery.trim() || regionFilter !== "all" || availFilter !== "all");
 
@@ -218,7 +223,7 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
                 className={`landing-chip${regionFilter === "all" ? " active" : ""}`}
                 onClick={() => setRegionFilter("all")}
               >
-                Все ({levels.length})
+                Все ({liveStations.length})
               </button>
               {regionStats.map((row) => {
                 const active = regionFilter === row.region;
@@ -351,7 +356,12 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
                 Загрузка…
               </p>
             ) : null}
-            {!levelsLoading && levels.length > 0 && visibleStations.length === 0 ? (
+            {!levelsLoading && liveStations.length === 0 ? (
+              <p className="dash-muted" style={{ marginTop: 18 }}>
+                Нет заправок с активным датчиком.
+              </p>
+            ) : null}
+            {!levelsLoading && liveStations.length > 0 && visibleStations.length === 0 ? (
               <p className="dash-muted" style={{ marginTop: 18 }}>
                 По выбранному фильтру заправок не найдено.
               </p>
