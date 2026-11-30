@@ -2,8 +2,27 @@ import { useEffect, useState } from "react";
 import { api, type LevelReading, type TankDevice } from "../api/client";
 import { dateTime, liters, percentLabel, signedLiters } from "../format";
 import { useViewPeriod } from "../liveLevels";
-import { POLL_MS, SENSOR_POLL_SECONDS } from "../policy";
+import { fineFillPercent, POLL_MS, SENSOR_POLL_SECONDS } from "../policy";
 import PeriodSwitch from "./PeriodSwitch";
+
+function withFineBottom(rows: LevelReading[], capacity: number): LevelReading[] {
+  const chronological = [...rows].sort(
+    (a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime()
+  );
+  let previous: number | null = null;
+  const next = chronological.map((row, index) => {
+    const fine = fineFillPercent(row.volts);
+    const useFine = fine != null && (row.fill_percent == null || row.fill_percent < 1);
+    const remainder =
+      useFine && capacity > 0 ? (fine / 100) * capacity : row.remainder_liters;
+    const fill = useFine ? fine : row.fill_percent;
+    const delta = index === 0 || previous == null ? row.delta_liters : remainder - previous;
+    previous = remainder;
+    return { ...row, remainder_liters: remainder, fill_percent: fill, delta_liters: delta };
+  });
+  next.reverse();
+  return next;
+}
 
 export default function LevelChangesToday({ stationId }: { stationId: string }) {
   const { range } = useViewPeriod();
@@ -80,6 +99,9 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
     );
   }
 
+  const capacity = devices.find((device) => device.id === tankId)?.capacity_liters ?? 0;
+  const shown = withFineBottom(rows, capacity);
+
   return (
     <section className="admin-level-log">
       <div className="admin-level-log-head">
@@ -106,14 +128,15 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
       </div>
       <p className="dash-muted">
         Датчик опрашивается раз в {SENSOR_POLL_SECONDS / 60} мин. В журнал попадает сдвиг от
-        последнего записанного замера на 0,02 В и больше. Ниже 1 % шкала идёт с шагом 0,1 %.
+        последнего записанного замера на 0,02 В и больше. Ниже 1 %: 0,07 В = 0 %, 0,70 В = 1 %,
+        шаг 0,1 %.
       </p>
       {error ? <p className="tank-error">{error}</p> : null}
       {loading && rows.length === 0 ? <p className="dash-muted">Загрузка…</p> : null}
       {!loading && rows.length === 0 && !error ? (
         <p className="dash-muted">{range.emptyJournal}</p>
       ) : null}
-      {rows.length > 0 ? (
+      {shown.length > 0 ? (
         <div className="dash-table-wrap">
           <table className="dash-table">
             <thead>
@@ -126,7 +149,7 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {shown.map((row) => (
                 <tr key={row.id}>
                   <td>{dateTime(row.recorded_at)}</td>
                   <td>{liters(row.remainder_liters)}</td>

@@ -25,6 +25,7 @@ def test_policy_file_is_the_only_copy():
     assert DIAL_MAX_PERCENT == raw["dial_max_percent"]
     assert "sensor_zero_percent" not in raw
     assert raw["sensor_floor_volts"] == 0.07
+    assert raw["sensor_one_percent_volts"] == 0.7
     assert raw["fine_percent_quantum"] == 0.1
     assert LEVEL_STEP_VOLTS == raw["level_step_volts"]
     assert calibration_step == LEVEL_STEP_VOLTS

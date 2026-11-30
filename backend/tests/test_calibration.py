@@ -51,7 +51,9 @@ def test_below_one_percent_uses_the_sensor_floor_not_the_extrapolated_zero():
 
     tank = LevelCalibration(21_000, 2.57, 50, 3.44, 72.95)
     assert volts_to_percent(0.07, tank) == pytest.approx(0)
-    assert volts_to_percent(0.68, tank) == pytest.approx((0.68 - 0.07) / (0.7125 - 0.07), abs=0.02)
+    assert volts_to_percent(0.70, tank) == pytest.approx(1)
+    assert volts_to_percent(0.64, tank) == pytest.approx((0.64 - 0.07) / 0.63)
+    assert round_percent(volts_to_percent(0.64, tank)) == pytest.approx(0.9)
     assert volts_to_percent(2.57, tank) == pytest.approx(50)
     assert volts_to_percent(3.44, tank) == pytest.approx(72.95)
     assert round_percent(volts_to_percent(0.22, tank)) == pytest.approx(0.2)

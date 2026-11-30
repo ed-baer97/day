@@ -1,9 +1,9 @@
 """Перевод напряжения датчика Холла в литры.
 
 Две точки с циферблата задают прямую «вольты → проценты» от 1 % и выше.
-Ниже 1 % эта прямая упирается в ноль слишком рано (у R-1 около 0,68 В),
-хотя пустой датчик держит около 0,07 В. Промежуток от пола датчика до 1 %
-показывается с шагом 0,1 %. Выше 95 % циферблат не размечен.
+Ниже 1 % прямая упирается в ноль слишком рано (около 0,68 В).
+На этом участке шкала задана явно: 0,07 В = 0 %, 0,70 В = 1 %, шаг 0,1 %.
+Выше 95 % циферблат не размечен.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from app.domain.policy import (
     LEVEL_STEP_VOLTS,
     PERCENT_QUANTUM,
     SENSOR_FLOOR_VOLTS,
+    SENSOR_ONE_PERCENT_VOLTS,
     VOLT_QUANTUM,
 )
 
@@ -98,17 +99,17 @@ def volts_to_percent(volts: float, calibration: LevelCalibration) -> float:
         return DIAL_MAX_PERCENT
     if percent >= FINE_PERCENT_UNTIL:
         return percent
-    one_volt = _volts_at_percent(FINE_PERCENT_UNTIL, calibration)
-    floor = SENSOR_FLOOR_VOLTS
-    if one_volt <= floor:
+    # Прямая уже доходит до 1 % не позже 0,70 В — низ шкалы не подменяем.
+    if _volts_at_percent(FINE_PERCENT_UNTIL, calibration) <= SENSOR_ONE_PERCENT_VOLTS:
         if percent < DIAL_MIN_PERCENT:
             return DIAL_MIN_PERCENT
         return percent
-    if volts <= floor:
+    if volts <= SENSOR_FLOOR_VOLTS:
         return 0.0
-    if volts >= one_volt:
+    if volts >= SENSOR_ONE_PERCENT_VOLTS:
         return FINE_PERCENT_UNTIL
-    return (volts - floor) / (one_volt - floor) * FINE_PERCENT_UNTIL
+    span = SENSOR_ONE_PERCENT_VOLTS - SENSOR_FLOOR_VOLTS
+    return (volts - SENSOR_FLOOR_VOLTS) / span * FINE_PERCENT_UNTIL
 
 
 def volts_to_liters(volts: float, calibration: LevelCalibration) -> float:

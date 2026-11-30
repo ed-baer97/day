@@ -52,6 +52,7 @@ def _text(name: str) -> str:
 DIAL_MIN_PERCENT = _number("dial_min_percent")
 DIAL_MAX_PERCENT = _number("dial_max_percent")
 SENSOR_FLOOR_VOLTS = _number("sensor_floor_volts")
+SENSOR_ONE_PERCENT_VOLTS = _number("sensor_one_percent_volts")
 FINE_PERCENT_UNTIL = _number("fine_percent_until")
 FINE_PERCENT_QUANTUM = _quantum("fine_percent_quantum")
 LEVEL_STEP_VOLTS = _number("level_step_volts")
