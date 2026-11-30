@@ -288,6 +288,10 @@ select {
   color: inherit;
   opacity: 0.82;
 }
+.admin-section-bar {
+  flex-wrap: wrap;
+  overflow: visible;
+}
 .app-side {
   display: none;
 }
