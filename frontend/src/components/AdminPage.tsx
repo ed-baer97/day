@@ -319,42 +319,41 @@ export default function AdminPage({
 
   return (
     <div className="dash admin">
-      <div className="admin-shell admin-tabs-external">
-        <nav className="admin-nav" aria-label="Разделы администратора">
-          <p className="kicker">Разделы админки</p>
-          {ADMIN_SECTIONS.map((item) => {
-            const count =
-              item.id === "stations"
-                ? catalog.stations.length
-                : item.id === "trucks"
-                  ? catalog.trucks.length
-                  : item.id === "edge"
-                    ? edgeFleet?.total_nodes ?? 0
-                    : item.id === "reconcile"
-                      ? events.filter((e) => !e.is_resolved).length
-                      : owners.length;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={tab === item.id ? "active" : ""}
-                aria-current={tab === item.id ? "page" : undefined}
-                onClick={() => {
-                  onSelectTab(item.id);
-                  scrollAdminTop();
-                }}
-              >
-                <span className="admin-nav-label">
-                  {item.label}
-                  <em>{count}</em>
-                </span>
-                <small>{item.note}</small>
-              </button>
-            );
-          })}
-        </nav>
-
+      <div className="admin-shell station-sections-inline">
         <div className="admin-main">
+          <nav className="station-section-bar admin-section-bar" aria-label="Разделы администратора">
+            <p className="kicker">Разделы админки</p>
+            {ADMIN_SECTIONS.map((item) => {
+              const count =
+                item.id === "stations"
+                  ? catalog.stations.length
+                  : item.id === "trucks"
+                    ? catalog.trucks.length
+                    : item.id === "edge"
+                      ? edgeFleet?.total_nodes ?? 0
+                      : item.id === "reconcile"
+                        ? events.filter((e) => !e.is_resolved).length
+                        : owners.length;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={tab === item.id ? "active" : ""}
+                  aria-current={tab === item.id ? "page" : undefined}
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    scrollAdminTop();
+                  }}
+                >
+                  <span className="admin-nav-label">
+                    {item.label}
+                    <em>{count}</em>
+                  </span>
+                  <small>{item.note}</small>
+                </button>
+              );
+            })}
+          </nav>
           <header className="admin-toolbar">
             <div>
               <p className="kicker">
