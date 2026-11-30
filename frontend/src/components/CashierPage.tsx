@@ -33,6 +33,7 @@ import type { StationDetail } from "../types";
 import ConfirmModal from "./ConfirmModal";
 import ShiftReportView from "./ShiftReportView";
 import { useToast } from "./Toast";
+import { DrawerClose, MenuButton, useDrawer } from "../layout/menu";
 
 type PumpTab = "shift" | "today";
 type CashierPanel = "shift" | "tanks" | "columns" | "reports";
@@ -51,6 +52,7 @@ export default function CashierPage() {
   const catalog = useCatalog();
   const { byCode, reloadLevels } = usePublicLevels();
   const toast = useToast();
+  const [menuOpen, setMenuOpen] = useDrawer();
 
   const stationId =
     session?.station_id ?? session?.station_ids?.[0] ?? catalog.stations[0]?.id ?? null;
@@ -368,9 +370,16 @@ export default function CashierPage() {
 
         {error ? <p className="tank-error">{error}</p> : null}
 
-        <div className="admin-shell">
-          <nav className="admin-nav" aria-label="Разделы кассы">
-            <p className="kicker">Касса</p>
+        <div className={menuOpen ? "admin-shell menu-open" : "admin-shell"}>
+          <MenuButton pressed={menuOpen} onClick={() => setMenuOpen((open) => !open)} />
+          {menuOpen ? (
+            <button type="button" className="drawer-backdrop" aria-label="Закрыть меню" onClick={() => setMenuOpen(false)} />
+          ) : null}
+          <nav className="admin-nav drawer-nav" aria-label="Разделы кассы" onClick={() => setMenuOpen(false)}>
+            <div className="drawer-head">
+              <p className="kicker">Касса</p>
+              <DrawerClose onClick={() => setMenuOpen(false)} />
+            </div>
             {(
               [
                 ["shift", "Смена", "Открытие и итог"],

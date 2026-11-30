@@ -6,6 +6,7 @@ import { liters, stationRegion } from "../format";
 import { isLowFill, type LiveLevel, SensorStatusBadge } from "../liveLevels";
 import type { AppScreen } from "../route";
 import type { AdminSession } from "../session";
+import { MenuButton } from "./menu";
 
 export type { AppScreen } from "../route";
 
@@ -32,6 +33,8 @@ export default function Topbar({
   onOpenAdminStation,
   onOpenAdminRoot,
   onLogout,
+  menuOpen = false,
+  onToggleMenu,
 }: {
   session: AdminSession;
   screen: AppScreen;
@@ -46,6 +49,8 @@ export default function Topbar({
   onOpenAdminStation?: (id: string) => void;
   onOpenAdminRoot: () => void;
   onLogout: () => void;
+  menuOpen?: boolean;
+  onToggleMenu?: () => void;
 }) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
@@ -97,6 +102,7 @@ export default function Topbar({
 
   return (
     <header className="topbar">
+      {onToggleMenu ? <MenuButton pressed={menuOpen} onClick={onToggleMenu} /> : null}
       <div
         className="brand"
         onClick={onGoHomeDashboard}

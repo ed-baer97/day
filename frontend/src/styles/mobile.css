@@ -467,6 +467,10 @@
   .admin-nav button small {
     display: none;
   }
+  .app-side .admin-nav button small,
+  .drawer-nav button small {
+    display: block;
+  }
   .admin-toolbar {
     margin-bottom: 12px;
     gap: 8px;

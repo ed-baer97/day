@@ -265,9 +265,6 @@ select {
   .app:has(.cashier-workspace) .nav-pages {
     display: none;
   }
-  .dash-section-nav.admin-nav {
-    display: none;
-  }
   .app:has(.app-side) .admin-shell.station-tabs-external {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -276,19 +273,173 @@ select {
   }
 }
 
+.dash-section-nav.admin-nav,
 .station-tab-nav {
   display: none;
 }
 
+.menu-toggle,
+.drawer-close,
+.drawer-backdrop {
+  display: none;
+}
+.menu-bars {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 18px;
+}
+.menu-bars span {
+  display: block;
+  height: 2px;
+  width: 18px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.drawer-head .kicker {
+  margin: 0;
+}
+
 @media (max-width: 900px) {
-  .station-tab-nav.admin-nav {
-    display: flex;
-    margin-bottom: 12px;
+  .topbar {
+    z-index: 70;
   }
-  .admin-shell > .station-page-nav {
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .menu-toggle.open .menu-bars span:nth-child(1) {
+    transform: translateY(7px) rotate(45deg);
+  }
+  .menu-toggle.open .menu-bars span:nth-child(2) {
+    opacity: 0;
+  }
+  .menu-toggle.open .menu-bars span:nth-child(3) {
+    transform: translateY(-7px) rotate(-45deg);
+  }
+  .drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font-size: 28px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.48);
+    cursor: pointer;
+  }
+  .app-side {
+    display: block;
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(320px, 86vw);
+    padding: 74px 12px 24px;
+    background: var(--bg);
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    overflow: auto;
+    pointer-events: none;
+  }
+  .app-side.open {
+    transform: translateX(0);
+    pointer-events: auto;
+    box-shadow: 16px 0 40px rgba(0, 0, 0, 0.35);
+  }
+  .app-side .admin-nav {
+    position: static;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    overflow: visible;
+    height: auto;
+    padding: 14px 10px 10px;
+  }
+  .app-side .admin-nav .kicker {
+    display: block;
+  }
+  .app-side .admin-nav button:not(.drawer-close) {
+    width: 100%;
+    flex: none;
+  }
+  .app-side .admin-nav button small {
+    display: block;
+    white-space: normal;
+  }
+  .admin-shell > .drawer-nav {
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(320px, 86vw);
+    margin: 0;
+    padding: 74px 12px 24px;
+    background: var(--panel);
+    border-radius: 0 16px 16px 0;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    overflow: auto;
+    pointer-events: none;
+  }
+  .admin-shell.menu-open > .drawer-nav {
+    transform: translateX(0);
+    pointer-events: auto;
+    box-shadow: 16px 0 40px rgba(0, 0, 0, 0.35);
+  }
+  .admin-shell > .drawer-nav .kicker {
+    display: block;
+  }
+  .admin-shell > .drawer-nav button:not(.drawer-close) {
+    width: 100%;
+    flex: none;
+  }
+  .admin-shell > .drawer-nav button small {
+    display: block;
+    white-space: normal;
+  }
+  .admin-shell.station-tabs-external > .station-page-nav {
     display: none;
   }
-  .admin-shell.station-tabs-external {
-    grid-template-columns: minmax(0, 1fr);
+  .app:has(.app-side) .nav-pages {
+    display: none;
+  }
+  .app.menu-open .page.dash-page,
+  body:has(.admin-shell.menu-open) .page.dash-page {
+    overflow: hidden;
   }
 }

@@ -9,6 +9,7 @@ import Dashboard from "./components/Dashboard";
 import Landing from "./components/Landing";
 import Topbar, { type NetworkStats } from "./layout/Topbar";
 import SideNav from "./layout/SideNav";
+import { useDrawer } from "./layout/menu";
 import type { DashSection, StationTab } from "./layout/sections";
 import { isLowFill, usePublicLevels } from "./liveLevels";
 import MapScreen, { type MapSelection } from "./pages/MapScreen";
@@ -195,6 +196,7 @@ export default function App() {
 
   const [dashSection, setDashSection] = useState<DashSection>("summary");
   const [stationTab, setStationTab] = useState<StationTab>("overview");
+  const [menuOpen, setMenuOpen] = useDrawer();
   const owner = caps.owner;
   const showFleet = !owner || stations.length > 1;
   const soleStationId = owner && catalog.ready && stations.length === 1 ? stations[0].id : null;
@@ -204,6 +206,16 @@ export default function App() {
     if (dashStationId === soleStationId) return;
     go({ screen: "dashboard", dashStationId: soleStationId }, "replace");
   }, [soleStationId, screen, dashStationId, go]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [screen, dashSection, stationTab, dashStationId, setMenuOpen]);
+
+  const menuAvailable =
+    screenFor(session, "dashboard") === "dashboard" ||
+    screenFor(session, "map") === "map" ||
+    screenFor(session, "supply") === "supply" ||
+    screenFor(session, "admin") === "admin";
 
   function openDashSection(section: DashSection) {
     setDashSection(section);
@@ -239,7 +251,7 @@ export default function App() {
   const canOpenMap = screenFor(session, "map") === "map";
 
   return (
-    <div className="app">
+    <div className={menuOpen ? "app menu-open" : "app"}>
       <Topbar
         session={session}
         screen={screen}
@@ -259,8 +271,13 @@ export default function App() {
           logout();
           go(emptyRoute("landing"));
         }}
+        menuOpen={menuOpen}
+        onToggleMenu={menuAvailable ? () => setMenuOpen((open) => !open) : undefined}
       />
       <div className="app-frame">
+        {menuOpen ? (
+          <button type="button" className="drawer-backdrop" aria-label="Закрыть меню" onClick={() => setMenuOpen(false)} />
+        ) : null}
         <SideNav
           session={session}
           screen={screen}
@@ -275,6 +292,8 @@ export default function App() {
           onOpenAdminRoot={() => {
             go({ screen: "admin", adminTab: "stations", adminStationId: null, adminTruckId: null });
           }}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
         />
         <div className="app-content">
       {screen === "cashier" ? (

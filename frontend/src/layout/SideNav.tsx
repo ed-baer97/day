@@ -1,6 +1,7 @@
 import { screenFor } from "../access";
 import type { AppScreen } from "../route";
 import type { AdminSession } from "../session";
+import { DrawerClose } from "./menu";
 import { cabinetSections, stationCabinetTabs, type DashSection, type StationTab } from "./sections";
 
 export default function SideNav({
@@ -15,6 +16,8 @@ export default function SideNav({
   onOpenStationTab,
   onSelectPage,
   onOpenAdminRoot,
+  open,
+  onClose,
 }: {
   session: AdminSession;
   screen: AppScreen;
@@ -27,6 +30,8 @@ export default function SideNav({
   onOpenStationTab: (tab: StationTab) => void;
   onSelectPage: (page: AppScreen) => void;
   onOpenAdminRoot: () => void;
+  open: boolean;
+  onClose: () => void;
 }) {
   const canMap = screenFor(session, "map") === "map";
   const canSupply = screenFor(session, "supply") === "supply";
@@ -39,9 +44,12 @@ export default function SideNav({
   if (sections.length === 0 && stationTabs.length === 0 && !canMap && !canSupply && !canAdmin) return null;
 
   return (
-    <aside className="app-side">
-      <nav className="admin-nav" aria-label="Разделы">
-        <p className="kicker">Разделы</p>
+    <aside className={open ? "app-side open" : "app-side"}>
+      <nav className="admin-nav" aria-label="Разделы" onClick={onClose}>
+        <div className="drawer-head">
+          <p className="kicker">Разделы</p>
+          <DrawerClose onClick={onClose} />
+        </div>
         {stationTabs.map((item) => {
           const active = screen === "dashboard" && stationTab === item.id;
           return (
