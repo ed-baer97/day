@@ -435,7 +435,8 @@ select {
   .admin-shell.station-tabs-external > .station-page-nav {
     display: none;
   }
-  .app:has(.app-side) .nav-pages {
+  .app:has(.app-side) .nav-pages,
+  .app:has(.cashier-workspace) .nav-pages {
     display: none;
   }
   .app.menu-open .page.dash-page,
