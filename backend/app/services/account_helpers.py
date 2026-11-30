@@ -296,6 +296,9 @@ def extract_book_fields(row: dict) -> dict[str, object]:
         "opening_liters": row.get("opening_liters"),
         "receipts_liters": float(row.get("receipts_liters") or 0.0),
         "dispense_liters": float(row.get("dispense_liters") or 0.0),
+        "dispense_before_receipts": None
+        if row.get("dispense_before_receipts") is None
+        else float(row.get("dispense_before_receipts")),
         "pending_dispense_liters": float(row.get("pending_dispense_liters") or 0.0),
         "pending_receipt_liters": float(row.get("pending_receipt_liters") or 0.0),
         "actual_remainder_liters": row.get("actual_remainder_liters"),

@@ -78,6 +78,7 @@ class Tank(Base):
     opening_liters: Mapped[float | None] = mapped_column(Float)
     receipts_liters: Mapped[float] = mapped_column(Float, default=0.0)
     dispense_liters: Mapped[float] = mapped_column(Float, default=0.0)
+    dispense_before_receipts: Mapped[float | None] = mapped_column(Float)
     pending_dispense_liters: Mapped[float] = mapped_column(Float, default=0.0)
     pending_receipt_liters: Mapped[float] = mapped_column(Float, default=0.0)
     last_volts: Mapped[float | None] = mapped_column(Float)

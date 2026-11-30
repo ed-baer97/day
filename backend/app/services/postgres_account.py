@@ -1734,6 +1734,7 @@ def import_memory_snapshot(data: dict) -> None:
                 opening_liters=fields["opening_liters"],  # type: ignore[arg-type]
                 receipts_liters=float(fields["receipts_liters"]),  # type: ignore[arg-type]
                 dispense_liters=float(fields["dispense_liters"]),  # type: ignore[arg-type]
+                dispense_before_receipts=fields["dispense_before_receipts"],  # type: ignore[arg-type]
                 pending_dispense_liters=float(fields["pending_dispense_liters"]),  # type: ignore[arg-type]
                 pending_receipt_liters=float(fields["pending_receipt_liters"]),  # type: ignore[arg-type]
                 actual_remainder_liters=fields["actual_remainder_liters"],  # type: ignore[arg-type]

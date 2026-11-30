@@ -479,6 +479,7 @@ def snapshot() -> dict:
                     "opening_liters": book.opening_liters,
                     "receipts_liters": book.receipts_liters,
                     "dispense_liters": book.dispense_liters,
+                    "dispense_before_receipts": book.dispense_before_receipts,
                     "pending_dispense_liters": book.pending_dispense_liters,
                     "pending_receipt_liters": book.pending_receipt_liters,
                     "actual_remainder_liters": book.actual_remainder_liters,
@@ -569,6 +570,7 @@ def restore_snapshot(data: dict) -> None:
                 opening_liters=fields["opening_liters"],  # type: ignore[arg-type]
                 receipts_liters=float(fields["receipts_liters"]),  # type: ignore[arg-type]
                 dispense_liters=float(fields["dispense_liters"]),  # type: ignore[arg-type]
+                dispense_before_receipts=fields["dispense_before_receipts"],  # type: ignore[arg-type]
                 pending_dispense_liters=float(fields["pending_dispense_liters"]),  # type: ignore[arg-type]
                 pending_receipt_liters=float(fields["pending_receipt_liters"]),  # type: ignore[arg-type]
                 actual_remainder_liters=fields["actual_remainder_liters"],  # type: ignore[arg-type]

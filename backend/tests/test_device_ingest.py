@@ -23,7 +23,7 @@ def _clean_store():
     reset_device_ingest()
 
 
-def test_opening_dispense_stays_outside_the_sensor_band():
+def test_dispense_without_receipt_follows_the_sensor():
     opened = client.post(
         "/api/v1/ingest/level",
         json={
@@ -51,8 +51,8 @@ def test_opening_dispense_stays_outside_the_sensor_band():
             "external_txn_id": "topaz-1",
         },
     )
-    assert sale.json()["calculated_remainder_liters"] == 9600
-    assert sale.json()["balance_status"] == "outside_band"
+    assert sale.json()["calculated_remainder_liters"] == 10000
+    assert sale.json()["balance_status"] == "ok"
 
     again = client.post(
         "/api/v1/ingest/dispense",
@@ -66,7 +66,7 @@ def test_opening_dispense_stays_outside_the_sensor_band():
         },
     )
     assert again.json()["duplicate"] is True
-    assert again.json()["calculated_remainder_liters"] == 9600
+    assert again.json()["calculated_remainder_liters"] == 10000
 
     measured = client.post(
         "/api/v1/ingest/level",
@@ -78,8 +78,9 @@ def test_opening_dispense_stays_outside_the_sensor_band():
             "source_event_id": "lvl-2",
         },
     )
-    assert measured.json()["balance_status"] == "outside_band"
-    assert measured.json()["delta_liters"] == -600
+    assert measured.json()["balance_status"] == "ok"
+    assert measured.json()["delta_liters"] == 0
+    assert measured.json()["calculated_remainder_liters"] == 9000
 
 
 def test_volts_need_calibration_then_convert():
@@ -205,7 +206,7 @@ def test_quiet_drop_opens_unmetered_event_and_a_documented_rise_does_not():
             "external_txn_id": "watch-sale",
         },
     )
-    assert armed.json()["calculated_remainder_liters"] == 7990
+    assert armed.json()["calculated_remainder_liters"] == 8000
 
     quiet = client.get("/api/v1/events", params={"station_id": STATION, "unresolved_only": True})
     assert quiet.status_code == 200
@@ -221,7 +222,7 @@ def test_quiet_drop_opens_unmetered_event_and_a_documented_rise_does_not():
             "source_event_id": "watch-drop",
         },
     )
-    assert dropped.json()["balance_status"] == "outside_band"
+    assert dropped.json()["balance_status"] == "ok"
     events = client.get("/api/v1/events", params={"station_id": STATION, "unresolved_only": True})
     assert [row["event_type"] for row in events.json()] == ["unregistered_dispense"]
 

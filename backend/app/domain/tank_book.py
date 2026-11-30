@@ -1,14 +1,13 @@
 """Чистая доменная логика книги резервуара (Tank Book).
 
 Не зависит от FastAPI, Pydantic-схем и адаптеров хранения (memory / PostgreSQL).
-Формула книги:
-    calculated_remainder = opening_liters + receipts_liters - dispense_liters
-Отпуски и приёмки, пришедшие до первого показания физического уровня (opening_liters is None),
-учитываются в pending_* и не сдвигают расчётный остаток после старта, так как уже учтены в стартовом уровне.
-Пока приёмок и отпусков нет, начальный остаток следует за шкалой: симуляция уровня не создаёт расхождение.
-После первой приёмки или отпуска книга больше не подстраивается под датчик.
-Датчик остаётся ориентиром в полосе ёмкости. Инцидент пишется только на слив без документа
-и на уход без колонки.
+Пока прихода нет, расчётный остаток равен датчику. Отпуск колонок копится отдельно и книгу не двигает.
+Формула включается сама с первой приёмкой:
+    calculated_remainder = opening_liters + receipts_liters - (dispense_liters - dispense_before_receipts)
+Отпуски и приёмки до первого показания уровня остаются в pending_* и после старта книгу не сдвигают.
+Пока прихода нет, начальный остаток следует за шкалой, даже если колонки уже отпускали газ.
+После первой приёмки книга фиксирует старт и дальше сравнивается с датчиком.
+Инцидент «слив без документа» пишется только когда приход уже подключён. Уход без колонки пишется всегда.
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ from uuid import UUID
 from app.domain.balance import (
     SENSOR_WATCH_GAP,
     SENSOR_WATCH_SLIDE,
+    DiscrepancyType,
     SensorAlert,
     as_utc,
     calculate_remainder,
@@ -73,11 +73,7 @@ def recompute_tank_book(
             target.balance_status = "unknown"
         return None, None, "unknown"
 
-    calculated = calculate_remainder(
-        target.opening_liters,
-        target.receipts_liters,
-        target.dispense_liters,
-    )
+    calculated = _book_remainder(target)
     result = classify_discrepancy(
         calculated,
         target.actual_remainder_liters,
@@ -143,6 +139,30 @@ def build_tank_ingest_state(
     )
 
 
+def _receipts_connected(target: Any) -> bool:
+    """Приход подключён, когда в книге уже есть проведённая приёмка."""
+    return float(getattr(target, "receipts_liters", 0) or 0) > 0
+
+
+def _book_remainder(target: Any) -> float:
+    """Остаток без прихода — это датчик. С приходом — старт + приёмки − отпуски после подключения."""
+    actual = getattr(target, "actual_remainder_liters", None)
+    if not _receipts_connected(target):
+        if actual is not None:
+            return float(actual)
+        return float(target.opening_liters)
+    baseline = getattr(target, "dispense_before_receipts", None)
+    if baseline is None:
+        baseline = float(getattr(target, "dispense_liters", 0) or 0)
+        target.dispense_before_receipts = baseline
+    dispense_since = float(getattr(target, "dispense_liters", 0) or 0) - float(baseline)
+    return calculate_remainder(
+        float(target.opening_liters),
+        float(getattr(target, "receipts_liters", 0) or 0),
+        dispense_since,
+    )
+
+
 def _gauge_is_the_book(target: Any) -> bool:
     """Уровень — единственный источник, пока нет отдельной приёмки или отпуска."""
     return (
@@ -154,7 +174,7 @@ def _gauge_is_the_book(target: Any) -> bool:
 
 
 def _adopt_opening(target: Any, liters: float) -> None:
-    if target.opening_liters is None or _gauge_is_the_book(target):
+    if target.opening_liters is None or _gauge_is_the_book(target) or not _receipts_connected(target):
         target.opening_liters = liters
 
 
@@ -228,6 +248,12 @@ def observe_sensor_watch(
         dispense_liters=dispense_since,
         capacity_liters=capacity_liters,
     )
+    if (
+        alert is not None
+        and alert.event_type == DiscrepancyType.unregistered_receipt
+        and not _receipts_connected(target)
+    ):
+        alert = None
     if alert is not None or elapsed >= SENSOR_WATCH_SLIDE:
         _set_sensor_watch(target, liters, recorded_at)
     target.pending_sensor_alert = alert

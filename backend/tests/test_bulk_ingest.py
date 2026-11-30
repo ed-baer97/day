@@ -75,9 +75,10 @@ def test_dispenses_batch_ingest_and_idempotency():
     assert abs(data["total_volume_liters"] - 135.75) < 0.001
     assert len(data["results"]) == 3
 
-    # Проверка, что книга остатка списала объём пакета: 15000 - 135.75 = 14864.25
+    # Прихода ещё нет: пакет копится в отпуске, остаток остаётся на датчике.
     state = client.get(f"/api/v1/ingest/tanks/{TANK}").json()
-    assert abs(state["calculated_remainder_liters"] - 14864.25) < 0.01
+    assert abs(state["calculated_remainder_liters"] - 15000) < 0.01
+    assert abs(state["dispense_liters"] - 135.75) < 0.01
 
     # Повторная отправка того же пакета (идемпотентность, защита от дублей)
     dup_resp = client.post("/api/v1/ingest/dispenses/batch", json=batch_payload)
@@ -88,7 +89,8 @@ def test_dispenses_batch_ingest_and_idempotency():
 
     # Остаток не изменился повторно
     state2 = client.get(f"/api/v1/ingest/tanks/{TANK}").json()
-    assert abs(state2["calculated_remainder_liters"] - 14864.25) < 0.01
+    assert abs(state2["calculated_remainder_liters"] - 15000) < 0.01
+    assert abs(state2["dispense_liters"] - 135.75) < 0.01
 
 
 def test_levels_batch_ingest():

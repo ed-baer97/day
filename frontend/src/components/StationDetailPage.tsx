@@ -333,7 +333,9 @@ export default function StationDetailPage({
           ) : (
             <span className="badge warn">датчик не подключён</span>
           )}
-          <span className="badge">приход {liters(series?.inflow ?? 0)}</span>
+          {(series?.inflow ?? 0) > 0 ? (
+            <span className="badge">приход {liters(series?.inflow ?? 0)}</span>
+          ) : null}
           {dispensedLiters != null ? (
             <span className="badge">отпуск {liters(dispensedLiters)}</span>
           ) : sensorSpent != null ? (
@@ -374,11 +376,13 @@ export default function StationDetailPage({
         </div>
         <div className="dash-kpi">
           <span>{range.inflowTitle}</span>
-          <strong>{range.countsReceipts ? liters(series?.inflow ?? 0) : "—"}</strong>
+          <strong>{range.countsReceipts && (series?.inflow ?? 0) > 0 ? liters(series?.inflow ?? 0) : "—"}</strong>
           <em>
             {bookSummary && bookSummary.receiptsSum > 0
               ? `всего по книге: ${liters(bookSummary.receiptsSum)}`
-              : "принятые поставки"}
+              : (series?.inflow ?? 0) > 0
+                ? "принятые поставки"
+                : "появится, когда будет поставка"}
           </em>
         </div>
         <div className="dash-kpi">
@@ -463,12 +467,9 @@ export default function StationDetailPage({
             <section className="dash-card">
               <h3>{range.chartTitle}</h3>
               <p className="dash-muted">
-                {range.countsReceipts ? (
-                  <>
-                    Приход {liters(series?.inflow ?? 0)}
-                    {(series?.inflow ?? 0) > 0 ? " — поставка." : ": поставки не было."}{" "}
-                  </>
-                ) : (
+                {range.countsReceipts && (series?.inflow ?? 0) > 0 ? (
+                  <>Приход {liters(series?.inflow ?? 0)} — поставка. </>
+                ) : range.countsReceipts ? null : (
                   "Поставки в книге без даты, за этот срок не считаем. "
                 )}
                 На линии газ, который уже был в резервуаре.

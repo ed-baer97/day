@@ -209,8 +209,10 @@ export default function ShiftReportView({
         </div>
         <div className="dash-kpi">
           <span>Приход за смену</span>
-          <strong>{liters(report.receipts_liters)}</strong>
-          <em>сливы газовозов за период смены</em>
+          <strong>{report.receipts_liters > 0 ? liters(report.receipts_liters) : "—"}</strong>
+          <em>
+            {report.receipts_liters > 0 ? "сливы газовозов за период смены" : "появится, когда будет слив"}
+          </em>
         </div>
         <div className="dash-kpi">
           <span>{isOpen ? "Цистерна сейчас" : "Цистерна на конец смены"}</span>
@@ -220,7 +222,10 @@ export default function ShiftReportView({
         <div className="dash-kpi">
           <span>Уход по цистерне</span>
           <strong>{report.tank_delta_liters == null ? "—" : liters(report.tank_delta_liters)}</strong>
-          <em>начало + приход − {isOpen ? "текущий" : "конец"}</em>
+          <em>
+            {report.receipts_liters > 0 ? "начало + приход − " : "начало − "}
+            {isOpen ? "текущий" : "конец"}
+          </em>
         </div>
       </div>
 

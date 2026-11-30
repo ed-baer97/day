@@ -428,12 +428,18 @@ export default function CashierPage() {
                 <strong>
                   {currentShift.total_amount_kzt != null
                     ? tenge(currentShift.total_amount_kzt)
-                    : liters(currentShift.receipts_liters)}
+                    : currentShift.receipts_liters > 0
+                      ? liters(currentShift.receipts_liters)
+                      : "—"}
                 </strong>
                 <em>
                   {currentShift.total_amount_kzt != null
-                    ? `приход газа: ${liters(currentShift.receipts_liters)}`
-                    : "принято в цистерну за смену"}
+                    ? currentShift.receipts_liters > 0
+                      ? `приход газа: ${liters(currentShift.receipts_liters)}`
+                      : "по чекам колонок"
+                    : currentShift.receipts_liters > 0
+                      ? "принято в цистерну за смену"
+                      : "появится, когда будет слив"}
                 </em>
               </div>
             </div>

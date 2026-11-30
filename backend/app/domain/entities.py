@@ -56,6 +56,7 @@ class TankBook:
     opening_liters: float | None = None
     receipts_liters: float = 0.0
     dispense_liters: float = 0.0
+    dispense_before_receipts: float | None = None
     pending_dispense_liters: float = 0.0
     pending_receipt_liters: float = 0.0
     actual_remainder_liters: float | None = None

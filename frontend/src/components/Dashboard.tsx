@@ -325,13 +325,13 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
         </div>
         <div className="dash-kpi">
           <span>{range.inflowTitle}</span>
-          <strong>{range.countsReceipts ? liters(totals.inflow) : "—"}</strong>
+          <strong>{range.countsReceipts && totals.inflow > 0 ? liters(totals.inflow) : "—"}</strong>
           <em>
-            {range.countsReceipts
-              ? totals.inflow > 0
-                ? "принятые поставки"
-                : "поставок не было, газ уже был в резервуаре"
-              : "поставки в книге без даты, за этот срок не считаем"}
+            {totals.inflow > 0
+              ? "принятые поставки"
+              : range.countsReceipts
+                ? "появится, когда будет поставка"
+                : "поставки в книге без даты, за этот срок не считаем"}
           </em>
         </div>
         <div className="dash-kpi">
@@ -372,7 +372,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
           {chartData.labels.length === 0 ? (
             <p className="dash-muted">
               {chartMode === "change"
-                ? "Расхода нет: уровень не падал. Приход 0 л — поставки не было."
+                ? "Расхода нет: уровень не падал."
                 : "На диаграмме появятся станции, у которых есть замер датчика."}
             </p>
           ) : (
@@ -382,11 +382,8 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
         <section className="dash-card">
           <h3>{range.chartTitle}</h3>
           <p className="dash-muted">
-            {range.countsReceipts ? (
-              <>
-                Приход {liters(totals.inflow)}
-                {totals.inflow > 0 ? " — это поставки." : ": поставки не было."}{" "}
-              </>
+            {range.countsReceipts && totals.inflow > 0 ? (
+              <>Приход {liters(totals.inflow)} — это поставки. </>
             ) : null}
             Линия — газ, который уже был, по замерам датчика.
           </p>

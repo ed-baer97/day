@@ -74,6 +74,53 @@ def test_tank_book_lifecycle_and_recompute():
     assert state.receipts_liters == 2000.0
 
 
+def test_sales_before_the_first_receipt_do_not_move_the_book():
+    """Пока прихода нет, отпуск копится отдельно. Первая приёмка подключает книгу с этого момента."""
+    station_id = uuid4()
+    tank_id = uuid4()
+    book = TankBook(station_id=station_id, tank_id=tank_id)
+    now = datetime.now(timezone.utc)
+    apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            actual_remainder_liters=10000.0,
+            recorded_at=now,
+            source_event_id="before-sales",
+        ),
+        calibration=None,
+        capacity_liters=20000.0,
+        heard_at=now,
+    )
+    apply_dispense_volume(book, 3700.0)
+    apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            actual_remainder_liters=8000.0,
+            recorded_at=now,
+            source_event_id="after-sales",
+        ),
+        calibration=None,
+        capacity_liters=20000.0,
+        heard_at=now,
+    )
+    assert book.dispense_liters == 3700.0
+    assert book.opening_liters == 8000.0
+    assert book.calculated_remainder_liters == 8000.0
+    assert book.delta_liters == 0
+
+    apply_receipt_volume(book, 2000.0)
+    assert book.dispense_before_receipts == 3700.0
+    assert book.calculated_remainder_liters == 10000.0
+
+    apply_dispense_volume(book, 100.0)
+    assert book.calculated_remainder_liters == 9900.0
+    assert book.opening_liters == 8000.0
+
+
 def test_level_only_simulation_follows_the_gauge():
     """Без приёмки и отпуска следующий уровень симуляции не создаёт излишек."""
     station_id = uuid4()
