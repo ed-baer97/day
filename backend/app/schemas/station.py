@@ -132,6 +132,24 @@ class LevelReadingOut(BaseModel):
     delta_liters: float | None = None
 
 
+class LevelBucketOut(BaseModel):
+    start: datetime
+    liters: float
+
+
+class TankLevelSeriesOut(BaseModel):
+    tank_id: UUID
+    opening_liters: float
+    closing_liters: float
+    buckets: list[LevelBucketOut]
+
+
+class StationLevelSeriesOut(BaseModel):
+    station_id: UUID
+    inflow_liters: float = 0.0
+    tanks: list[TankLevelSeriesOut] = Field(default_factory=list)
+
+
 class AdminTankOverviewOut(BaseModel):
     id: UUID
     code: str

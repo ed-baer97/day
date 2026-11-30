@@ -1,17 +1,20 @@
 """Роутер паспортов АГЗС (/api/v1/stations)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 
 from app.auth import Principal, require_admin, require_principal, require_station_access
+from app.domain.errors import ValidationError
 from app.domain.tank_book import summarize_station_tanks
 from app.routers.deps import overview_station_to_out, station_to_out
 from app.schemas.station import (
     AdminStationOverviewOut,
     StationCreate,
     StationDetailOut,
+    StationLevelSeriesOut,
     StationOut,
     StationUpdate,
 )
@@ -20,6 +23,7 @@ from app.services.account import (
     delete_station,
     get_station,
     list_all_stations_with_overview,
+    list_level_series,
     list_station_tanks_out,
     list_stations,
     update_station,
@@ -35,6 +39,36 @@ def list_station_cards(principal: Principal = Depends(require_principal)) -> lis
         allowed = set(principal.stations())
         rows = [row for row in rows if row.id in allowed]
     return [station_to_out(station) for station in rows]
+
+
+@router.get("/level-series", response_model=list[StationLevelSeriesOut])
+def station_level_series(
+    since: datetime,
+    until: datetime,
+    bucket: Literal["hour", "day"] = "hour",
+    offset_minutes: int = 0,
+    principal: Principal = Depends(require_principal),
+) -> list[StationLevelSeriesOut]:
+    """Последний замер каждого часа или дня по всем доступным АГЗС одним ответом."""
+    if offset_minutes < -14 * 60 or offset_minutes > 14 * 60:
+        raise ValidationError("сдвиг часового пояса вне диапазона")
+    start = since if since.tzinfo is not None else since.replace(tzinfo=timezone.utc)
+    end = until if until.tzinfo is not None else until.replace(tzinfo=timezone.utc)
+    if end <= start:
+        raise ValidationError("пустой период")
+    if end - start > timedelta(days=62):
+        raise ValidationError("период длиннее 62 дней")
+    rows = list_stations()
+    if not principal.is_admin:
+        allowed = set(principal.stations())
+        rows = [row for row in rows if row.id in allowed]
+    return list_level_series(
+        [row.id for row in rows],
+        since=start,
+        until=end,
+        bucket=bucket,
+        offset_minutes=offset_minutes,
+    )
 
 
 @router.post("", response_model=StationOut, status_code=201)

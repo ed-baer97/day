@@ -23,6 +23,24 @@ export interface ShellyLink {
   last_error: string | null;
 }
 
+export interface LevelBucketPoint {
+  start: string;
+  liters: number;
+}
+
+export interface TankLevelSeries {
+  tank_id: string;
+  opening_liters: number;
+  closing_liters: number;
+  buckets: LevelBucketPoint[];
+}
+
+export interface StationLevelSeries {
+  station_id: string;
+  inflow_liters: number;
+  tanks: TankLevelSeries[];
+}
+
 export interface PublicTank {
   code: string;
   capacity_liters: number;
@@ -447,6 +465,14 @@ export const api = {
     sendJson<TankDevice>("PUT", `/stations/${stationId}/devices/${tankId}/shelly`, { host }),
   disconnectShelly: (stationId: string, tankId: string) =>
     sendJson<TankDevice>("DELETE", `/stations/${stationId}/devices/${tankId}/shelly`),
+  levelSeries: (args: { since: string; until: string; bucket: "hour" | "day"; offsetMinutes: number }) => {
+    const params = new URLSearchParams();
+    params.set("since", args.since);
+    params.set("until", args.until);
+    params.set("bucket", args.bucket);
+    params.set("offset_minutes", String(args.offsetMinutes));
+    return getJson<StationLevelSeries[]>(`/stations/level-series?${params.toString()}`);
+  },
   tankLevels: (stationId: string, tankId: string, since?: string, limit = 2000) => {
     const cap = Math.max(1, Math.min(limit, 5000));
     const query = since

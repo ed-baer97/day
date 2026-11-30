@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import logging
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import bindparam, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -54,7 +54,7 @@ from app.schemas.ingest import (
     ReceiptIngest,
     TankIngestState,
 )
-from app.schemas.station import DispenseReadingOut, TankOut
+from app.schemas.station import DispenseReadingOut, LevelBucketOut, StationLevelSeriesOut, TankLevelSeriesOut, TankOut
 from app.services.account_helpers import (
     ack_to_schema,
     batch_counts,
@@ -800,6 +800,116 @@ def list_level_readings(
             query = query.where(LevelReading.recorded_at >= stamp)
         order = LevelReading.recorded_at.desc() if newest_first else LevelReading.recorded_at.asc()
         return list(db.scalars(query.order_by(order).limit(limit)).all())
+
+
+def local_bucket_to_utc(bucket: datetime, offset_minutes: int) -> datetime:
+    """date_trunc в местном времени → начало интервала в UTC."""
+    naive = bucket.replace(tzinfo=None)
+    return naive.replace(tzinfo=timezone.utc) - timedelta(minutes=offset_minutes)
+
+
+def list_level_series(
+    station_ids: list[UUID],
+    *,
+    since: datetime,
+    until: datetime,
+    bucket: str,
+    offset_minutes: int,
+) -> list[StationLevelSeriesOut]:
+    """Последний замер резервуара в каждом часе или дне. Сумму по АГЗС собирает витрина."""
+    if not station_ids:
+        return []
+    series_sql = text(
+        """
+        WITH scoped AS (
+            SELECT station_id,
+                   tank_id,
+                   remainder_liters,
+                   recorded_at,
+                   date_trunc(
+                       CASE WHEN :bucket = 'day' THEN 'day' ELSE 'hour' END,
+                       recorded_at AT TIME ZONE 'UTC' + (:offset_minutes * interval '1 minute')
+                   ) AS bucket
+            FROM level_readings
+            WHERE recorded_at >= :since
+              AND recorded_at < :until
+              AND station_id IN :station_ids
+        ),
+        buckets AS (
+            SELECT DISTINCT ON (tank_id, bucket)
+                   station_id, tank_id, bucket, remainder_liters
+            FROM scoped
+            ORDER BY tank_id, bucket, recorded_at DESC
+        ),
+        opening AS (
+            SELECT DISTINCT ON (tank_id)
+                   tank_id, remainder_liters AS opening_liters
+            FROM scoped
+            ORDER BY tank_id, recorded_at ASC
+        ),
+        closing AS (
+            SELECT DISTINCT ON (tank_id)
+                   tank_id, remainder_liters AS closing_liters
+            FROM scoped
+            ORDER BY tank_id, recorded_at DESC
+        )
+        SELECT b.station_id, b.tank_id, b.bucket, b.remainder_liters,
+               o.opening_liters, c.closing_liters
+        FROM buckets b
+        JOIN opening o ON o.tank_id = b.tank_id
+        JOIN closing c ON c.tank_id = b.tank_id
+        ORDER BY b.station_id, b.tank_id, b.bucket
+        """
+    ).bindparams(bindparam("station_ids", expanding=True))
+    with session() as db:
+        inflow_rows = db.execute(
+            select(Tank.station_id, func.coalesce(func.sum(Tank.receipts_liters), 0.0))
+            .where(Tank.station_id.in_(station_ids))
+            .group_by(Tank.station_id)
+        ).all()
+        reading_rows = db.execute(
+            series_sql,
+            {
+                "bucket": bucket,
+                "offset_minutes": offset_minutes,
+                "since": since,
+                "until": until,
+                "station_ids": station_ids,
+            },
+        ).all()
+    by_station: dict[UUID, StationLevelSeriesOut] = {}
+    for station_id, inflow in inflow_rows:
+        if float(inflow or 0) <= 0:
+            continue
+        by_station[station_id] = StationLevelSeriesOut(
+            station_id=station_id,
+            inflow_liters=float(inflow or 0),
+        )
+    tanks: dict[tuple[UUID, UUID], TankLevelSeriesOut] = {}
+    for row in reading_rows:
+        station_id = row.station_id
+        station = by_station.get(station_id)
+        if station is None:
+            station = StationLevelSeriesOut(station_id=station_id, inflow_liters=0.0)
+            by_station[station_id] = station
+        key = (station_id, row.tank_id)
+        tank = tanks.get(key)
+        if tank is None:
+            tank = TankLevelSeriesOut(
+                tank_id=row.tank_id,
+                opening_liters=float(row.opening_liters),
+                closing_liters=float(row.closing_liters),
+            )
+            tanks[key] = tank
+            station.tanks.append(tank)
+        bucket_at = row.bucket if isinstance(row.bucket, datetime) else datetime.fromisoformat(str(row.bucket))
+        tank.buckets.append(
+            LevelBucketOut(
+                start=local_bucket_to_utc(bucket_at, offset_minutes),
+                liters=float(row.remainder_liters),
+            )
+        )
+    return list(by_station.values())
 
 
 def list_dispense_records(

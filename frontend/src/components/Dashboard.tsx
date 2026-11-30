@@ -81,7 +81,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
         !!live && live.tanks.some((tank) => tank.online === true && tank.remainder_liters != null);
       const spent = day.get(station.id)?.outflow ?? null;
       const inflow = day.get(station.id)?.inflow ?? 0;
-      const hasJournal = (day.get(station.id)?.points.length ?? 0) > 0;
+      const hasJournal = day.get(station.id)?.opening != null;
       const attention = (!hasTanks ? 2 : !online ? 3 : 0) + (isLowFill(fill) ? 2 : 0);
       const gas = hasTanks ? (live?.remainder ?? null) : null;
       const cap = hasTanks ? (live?.capacity ?? 0) : 0;

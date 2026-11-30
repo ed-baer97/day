@@ -97,6 +97,79 @@ export function chartOf(series: (number | null)[], labels: string[]) {
   };
 }
 
+const HISTORY_BUCKET: Record<TimeRange["preset"], "hour" | "day"> = {
+  today: "hour",
+  day: "hour",
+  week: "day",
+  month: "day",
+};
+
+function carrySeries(values: (number | null)[], range: TimeRange, now: Date): (number | null)[] {
+  const series = values.slice();
+  const current = range.indexAt(now.getTime());
+  const lastIndex = range.includesNow && current >= 0 ? current : series.length - 1;
+  let carry: number | null = null;
+  for (let index = 0; index <= lastIndex && index < series.length; index++) {
+    if (series[index] != null) carry = series[index];
+    else if (carry != null) series[index] = carry;
+  }
+  return series;
+}
+
+/** Один запрос на всю сеть: последний замер часа или дня, приход уже внутри ответа. */
+export async function loadNetworkSpan(range: TimeRange): Promise<Map<string, SensorDay>> {
+  const rows = await api.levelSeries({
+    since: range.start.toISOString(),
+    until: range.end.toISOString(),
+    bucket: HISTORY_BUCKET[range.preset],
+    offsetMinutes: -range.start.getTimezoneOffset(),
+  });
+  const now = new Date();
+  const map = new Map<string, SensorDay>();
+  for (const station of rows) {
+    const inflow = range.countsReceipts ? station.inflow_liters || 0 : 0;
+    const series: (number | null)[] = Array(range.labels.length).fill(null);
+    let opening = 0;
+    let closing = 0;
+    let outflow = 0;
+    let any = false;
+    for (const tank of station.tanks ?? []) {
+      const part: (number | null)[] = Array(range.labels.length).fill(null);
+      for (const bucket of tank.buckets ?? []) {
+        const index = range.indexAt(new Date(bucket.start).getTime());
+        if (index >= 0) part[index] = bucket.liters;
+      }
+      const carried = carrySeries(part, range, now);
+      if (tank.opening_liters == null || tank.closing_liters == null) continue;
+      any = true;
+      opening += tank.opening_liters;
+      closing += tank.closing_liters;
+      outflow += Math.max(0, tank.opening_liters - tank.closing_liters);
+      carried.forEach((value, index) => {
+        if (value == null) return;
+        series[index] = (series[index] ?? 0) + value;
+      });
+    }
+    if (!any) {
+      map.set(station.station_id, { ...emptySensorDay(range), inflow });
+      continue;
+    }
+    map.set(station.station_id, {
+      opening,
+      closing,
+      inflow,
+      outflow,
+      series,
+      labels: range.labels,
+      bucketStart: range.buckets.map((bucket) => bucket.startMs),
+      bucketEnd: range.buckets.map((bucket) => bucket.endMs),
+      points: [],
+      includesNow: range.includesNow,
+    });
+  }
+  return map;
+}
+
 export async function loadStationSpan(stationId: string, range: TimeRange): Promise<SensorDay> {
   const since = range.start.toISOString();
   const devices = await api.tankDevices(stationId);

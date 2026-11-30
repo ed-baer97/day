@@ -513,6 +513,10 @@ def list_level_readings(station_id: UUID, tank_id: UUID, **kwargs):
     return backend().list_level_readings(station_id, tank_id, **kwargs)
 
 
+def list_level_series(station_ids: list[UUID], **kwargs):
+    return backend().list_level_series(station_ids, **kwargs)
+
+
 def list_dispense_records(station_id: UUID, **kwargs):
     return backend().list_dispense_records(station_id, **kwargs)
 
@@ -817,6 +821,7 @@ __all__ = [
     "list_cashiers_for_stations",
     "list_dispense_records",
     "list_level_readings",
+    "list_level_series",
     "list_receipt_volume",
     "list_station_cashiers",
     "list_station_shifts",

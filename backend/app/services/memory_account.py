@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.domain.entities import TankDevice
 from app.schemas.ingest import IngestAck
+from app.schemas.station import StationLevelSeriesOut
 from app.services.batch_book import (
     add_batch_event,
     by_code as get_batch_by_code,
@@ -202,6 +203,29 @@ def list_all_stations_with_overview():
     return result
 
 
+def list_level_series(
+    station_ids: list[UUID],
+    *,
+    since: datetime,
+    until: datetime,
+    bucket: str,
+    offset_minutes: int,
+) -> list[StationLevelSeriesOut]:
+    """В памяти журнал замеров не хранится. Приход отдаём, чтобы витрина подключила его без отдельных запросов."""
+    del since, until, bucket, offset_minutes
+    rows: list[StationLevelSeriesOut] = []
+    for station_id in station_ids:
+        inflow = 0.0
+        for device in list_tank_devices(station_id):
+            state = tank_state_or_none(station_id, device.tank_id)
+            if state is not None:
+                inflow += float(state.receipts_liters or 0)
+        if inflow <= 0:
+            continue
+        rows.append(StationLevelSeriesOut(station_id=station_id, inflow_liters=inflow))
+    return rows
+
+
 def list_level_readings(
     station_id: UUID,
     tank_id: UUID,
@@ -254,6 +278,7 @@ __all__ = [
     "list_cashiers_for_stations",
     "list_dispense_records",
     "list_level_readings",
+    "list_level_series",
     "list_receipt_volume",
     "list_shifts",
     "list_station_cashiers",

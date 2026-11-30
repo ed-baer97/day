@@ -4,7 +4,7 @@ import { useAuth } from "./auth";
 import { useCatalog } from "./catalog";
 import { periodFromKey, periodKey, resolveRange, todayPeriod, type TimeRange, type ViewPeriod } from "./period";
 import { LOW_FILL_PERCENT, POLL_MS } from "./policy";
-import { emptySensorDay, loadStationSpan, withLiveRemainder, type SensorDay } from "./sensorDay";
+import { emptySensorDay, loadNetworkSpan, withLiveRemainder, type SensorDay } from "./sensorDay";
 
 export { LOW_FILL_PERCENT };
 
@@ -103,6 +103,7 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [rawDay, setRawDay] = useState<Map<string, SensorDay>>(new Map());
+  const [rawKey, setRawKey] = useState("");
   const [period, setPeriodState] = useState<ViewPeriod>(() => todayPeriod());
   const [now, setNow] = useState(() => new Date());
   const stationKey = session ? catalog.stations.map((row) => row.id).sort().join("|") : "";
@@ -150,42 +151,37 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
     const ids = stationKey ? stationKey.split("|") : [];
     const span = resolveRange(periodFromKey(selectedKey), new Date());
     let live = true;
-    let first = true;
 
-    async function load() {
-      if (first) {
-        setRawDay(new Map());
-        setHistoryLoading(ids.length > 0);
-        first = false;
-      }
+    async function load(background: boolean) {
+      if (!background) setHistoryLoading(ids.length > 0);
       if (ids.length === 0) {
         if (!live) return;
         setRawDay(new Map());
+        setRawKey(selectedKey);
         setHistoryLoading(false);
         return;
       }
-      const pairs = await Promise.all(
-        ids.map(async (id) => {
-          try {
-            return [id, await loadStationSpan(id, span)] as const;
-          } catch {
-            return [id, emptySensorDay(span)] as const;
-          }
-        })
-      );
-      if (!live) return;
-      setNow(new Date());
-      setRawDay(new Map(pairs));
-      setHistoryLoading(false);
+      try {
+        const next = await loadNetworkSpan(span);
+        if (!live) return;
+        setNow(new Date());
+        setRawDay(next);
+        setRawKey(selectedKey);
+      } catch {
+        if (!live) return;
+      } finally {
+        if (live) setHistoryLoading(false);
+      }
     }
 
-    void load();
+    void load(false);
     if (!span.includesNow) {
       return () => {
         live = false;
       };
     }
-    const timer = window.setInterval(() => void load(), POLL_MS);
+    // Живой остаток дописывает текущий час отдельно. Ряд часов обновляем редко и не стираем линию.
+    const timer = window.setInterval(() => void load(true), 120_000);
     return () => {
       live = false;
       window.clearInterval(timer);
@@ -201,7 +197,8 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
   const dayById = useMemo(() => {
     const codeById = new Map(catalog.stations.map((row) => [row.id, row.code]));
     const next = new Map<string, SensorDay>();
-    for (const [id, day] of rawDay) {
+    const history = rawKey === selectedKey ? rawDay : new Map<string, SensorDay>();
+    for (const [id, day] of history) {
       const live = byCode.get(codeById.get(id) ?? "");
       next.set(id, withLiveRemainder(day, live?.remainder ?? null, now));
     }
@@ -213,7 +210,7 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
       next.set(station.id, withLiveRemainder(emptySensorDay(range), live.remainder, now));
     }
     return next;
-  }, [rawDay, byCode, catalog.stations, session, now, range]);
+  }, [rawDay, rawKey, selectedKey, byCode, catalog.stations, session, now, range]);
 
   const value = useMemo(
     () => ({ byCode, stations, updatedAt, loading, error, historyLoading, dayById, period, setPeriod, range }),
