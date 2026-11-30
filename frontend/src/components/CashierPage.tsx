@@ -68,6 +68,7 @@ export default function CashierPage() {
   const [shiftNote, setShiftNote] = useState("");
   const [busyShift, setBusyShift] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
+  const [gasConfirmOpen, setGasConfirmOpen] = useState(false);
   const [gasBusy, setGasBusy] = useState(false);
   const [gasOverride, setGasOverride] = useState<boolean | null>(null);
 
@@ -299,6 +300,7 @@ export default function CashierPage() {
       await api.setGasEmpty(stationId, next);
       await reloadLevels();
       toast.ok(next ? "На шкале 0%: газа нет" : "Шкала снова не ниже 1%");
+      setGasConfirmOpen(false);
     } catch (err) {
       setGasOverride(null);
       toast.err(messageOf(err));
@@ -485,11 +487,11 @@ export default function CashierPage() {
               {gasEmpty || (tankTotals.rawFill != null && tankTotals.rawFill <= 1) ? (
                 <button
                   type="button"
-                  className={gasEmpty ? "btn small" : "btn secondary small"}
+                  className="btn danger small"
                   aria-pressed={gasEmpty}
                   disabled={gasBusy}
                   title={gasEmpty ? "Сейчас на шкале 0%. Нажмите, чтобы вернуть минимум 1%" : "Показать на шкале 0%"}
-                  onClick={() => void toggleGasEmpty()}
+                  onClick={() => setGasConfirmOpen(true)}
                 >
                   Газа нет
                 </button>
@@ -829,6 +831,22 @@ export default function CashierPage() {
           )}
         </section>
 
+        <ConfirmModal
+          open={gasConfirmOpen}
+          title={gasEmpty ? "Вернуть шкалу?" : "Подтвердите: газа нет"}
+          message={
+            gasEmpty
+              ? "Подтверждение «Газа нет» будет снято. Шкала снова не опустится ниже 1%."
+              : "На шкале будет 0%. Флаг снимется сам, когда датчик покажет заполнение от 1%."
+          }
+          confirmLabel={gasEmpty ? "Вернуть шкалу" : "Газа нет"}
+          danger={!gasEmpty}
+          busy={gasBusy}
+          onConfirm={() => void toggleGasEmpty()}
+          onCancel={() => {
+            if (!gasBusy) setGasConfirmOpen(false);
+          }}
+        />
         <ConfirmModal
           open={closeModalOpen}
           title="Закрыть кассовую смену?"
