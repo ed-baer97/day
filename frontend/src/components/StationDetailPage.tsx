@@ -257,7 +257,7 @@ export default function StationDetailPage({
   return (
     <div className="dash">
       <div className="st-detail-nav">
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="st-detail-nav-main">
           <button type="button" className="btn secondary small" onClick={onBack}>
             {owner ? "← Мои АГЗС" : "← Все АГЗС"}
           </button>

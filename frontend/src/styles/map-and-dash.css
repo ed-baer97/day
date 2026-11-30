@@ -427,6 +427,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   background:
     radial-gradient(ellipse 80% 50% at 10% -10%, rgba(46, 196, 182, 0.12), transparent),
     radial-gradient(ellipse 60% 40% at 90% 0%, rgba(212, 163, 115, 0.08), transparent),
