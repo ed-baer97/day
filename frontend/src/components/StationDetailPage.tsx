@@ -300,9 +300,6 @@ export default function StationDetailPage({
 
   return (
     <div className="dash">
-      <nav className="station-tab-nav admin-nav" aria-label="Разделы заправки">
-        {stationSections}
-      </nav>
       <div className="st-detail-nav">
         <div className="st-detail-nav-main">
           {onBack && !(owner && stations.length < 2) ? (

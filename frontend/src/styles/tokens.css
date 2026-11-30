@@ -273,11 +273,6 @@ select {
   }
 }
 
-.dash-section-nav.admin-nav,
-.station-tab-nav.admin-nav {
-  display: none;
-}
-
 .menu-toggle,
 .drawer-backdrop {
   display: none;

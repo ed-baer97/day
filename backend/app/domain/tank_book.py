@@ -281,6 +281,19 @@ def _published_level(target: Any, calibration: LevelCalibration | None) -> tuple
     return liters, percent
 
 
+def apply_calibration_update(target: Any, calibration: LevelCalibration) -> None:
+    """Сбрасывает 5-минутную паузу опроса и пересчитывает остаток по последнему напряжению."""
+    target.level_logged_at = None
+    _remember_capacity(target, calibration.capacity_liters)
+    last_volts = getattr(target, "last_volts", None)
+    if last_volts is not None:
+        percent = round_percent(volts_to_percent(float(last_volts), calibration))
+        liters = percent / 100 * calibration.capacity_liters
+        target.actual_remainder_liters = liters
+        _adopt_opening(target, liters)
+    recompute_tank_book(target, capacity_liters=calibration.capacity_liters)
+
+
 def apply_level_reading(
     target: Any,
     body: LevelReadingInput,

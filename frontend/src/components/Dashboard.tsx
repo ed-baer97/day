@@ -319,20 +319,6 @@ function Overview({
 
   return (
     <div className="dash">
-      <nav className="dash-section-nav admin-nav" aria-label="Разделы кабинета">
-        {sections.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={active === item.id ? "active" : ""}
-            aria-current={active === item.id ? "page" : undefined}
-            onClick={() => onSection(item.id)}
-          >
-            <span className="admin-nav-label">{item.label}</span>
-            <small>{item.note}</small>
-          </button>
-        ))}
-      </nav>
       {active === "summary" ? (
       <>
       <header className="dash-hero">

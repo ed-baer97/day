@@ -11,6 +11,7 @@ from app.domain.calibration import LevelCalibration
 from app.domain.entities import TankBook, TankDevice, parse_dispense_meta
 from app.domain.errors import ConflictError, NotFoundError, ValidationError
 from app.domain.tank_book import (
+    apply_calibration_update,
     apply_dispense_volume,
     apply_level_reading,
     apply_receipt_volume,
@@ -294,6 +295,7 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
             high_volts=body.high_volts,
             high_percent=body.high_percent,
         )
+        apply_calibration_update(book, book.calibration)
     persist()
     invalidate_public_board_cache()
     return tank_state(tank_id)

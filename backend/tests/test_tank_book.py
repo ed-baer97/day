@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from app.domain.tank_book import (
+    apply_calibration_update,
     apply_dispense_volume,
     apply_level_reading,
     apply_receipt_volume,
@@ -350,3 +351,32 @@ def test_voltage_is_sampled_every_five_minutes(monkeypatch):
     )
     assert changed_later is True
     assert later_fill == pytest.approx(0.5)
+
+    # Перекалибровка внутри 5-минутного окна сразу пересчитывает остаток и сбрасывает паузу опроса
+    new_cal = LevelCalibration(
+        capacity_liters=21000.0,
+        low_volts=0.40,
+        low_percent=10.0,
+        high_volts=3.40,
+        high_percent=70.0,
+    )
+    book.calibration = new_cal
+    apply_calibration_update(book, new_cal)
+    assert book.level_logged_at is None
+    assert book.actual_remainder_liters == pytest.approx(2100.0)
+
+    changed_after_cal, liters_after_cal, fill_after_cal = apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            volts=1.90,
+            recorded_at=start + timedelta(minutes=5, seconds=10),
+            source_event_id="d",
+        ),
+        calibration=new_cal,
+        heard_at=start + timedelta(minutes=5, seconds=10),
+    )
+    assert changed_after_cal is True
+    assert fill_after_cal == pytest.approx(40.0)
+    assert liters_after_cal == pytest.approx(8400.0)

@@ -33,6 +33,7 @@ from app.domain.entities import (
 )
 from app.domain.errors import ConflictError, NotFoundError, ValidationError
 from app.domain.tank_book import (
+    apply_calibration_update,
     apply_dispense_volume,
     apply_level_reading,
     apply_receipt_volume,
@@ -518,6 +519,9 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
         row.cal_high_percent = body.high_percent
         if body.capacity_liters is not None:
             row.capacity_liters = body.capacity_liters
+        cal = _calibration(row)
+        if cal is not None:
+            apply_calibration_update(row, cal)
         db.commit()
         db.refresh(row)
         return _state(row)
