@@ -89,15 +89,27 @@ export function withLiveRemainder(day: SensorDay, remainder: number | null, now 
   };
 }
 
-export function chartOf(series: (number | null)[], labels: string[]) {
+export function chartOf(
+  series: (number | null)[],
+  labels: string[],
+  opening: number | null = null,
+  live = false,
+) {
   const start = series.findIndex((value) => value != null);
   if (start < 0) return { labels: [] as string[], values: [] as number[] };
   let end = series.length - 1;
   while (end > start && series[end] == null) end -= 1;
-  return {
-    labels: labels.slice(start, end + 1),
-    values: series.slice(start, end + 1).map((value) => value ?? 0),
-  };
+  const shownLabels = labels.slice(start, end + 1);
+  const values = series.slice(start, end + 1).map((value) => value ?? 0);
+  // Один день в начавшейся неделе — это последний замер. Без первого замера
+  // линия рисуется нулём на всю ширину, хотя утром в резервуаре ещё был газ.
+  if (values.length === 1 && opening != null && Math.abs(opening - values[0]) >= 1) {
+    return {
+      labels: [shownLabels[0], live ? "сейчас" : shownLabels[0]],
+      values: [opening, values[0]],
+    };
+  }
+  return { labels: shownLabels, values };
 }
 
 const HISTORY_BUCKET: Record<TimeRange["preset"], "hour" | "day"> = {

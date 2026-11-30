@@ -11,10 +11,13 @@ function niceMax(v: number) {
   return step * p;
 }
 
-export function fmtShort(v: number) {
+export function fmtShort(v: number, max = Number.POSITIVE_INFINITY) {
   const a = Math.abs(v);
   if (a >= 10_000) return `${Math.round(v / 1000)}k`;
   if (a >= 1000) return `${(v / 1000).toFixed(1)}k`;
+  if (max < 10) {
+    return v.toLocaleString("ru-RU", { maximumFractionDigits: 1, minimumFractionDigits: 0 });
+  }
   return `${Math.round(v)}`;
 }
 
@@ -43,7 +46,7 @@ function Grid({ max, h }: { max: number; h: number }) {
           <g key={i}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y} y2={y} />
             <text x={PAD.l - 8} y={y + 4} textAnchor="end">
-              {fmtShort(v)}
+              {fmtShort(v, max)}
             </text>
           </g>
         );

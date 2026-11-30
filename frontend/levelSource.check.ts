@@ -70,6 +70,21 @@ assert.equal(weekSpan.series[2], 800);
 assert.equal(weekSpan.series[3], null);
 assert.deepEqual(chartOf(weekSpan.series, weekSpan.labels).labels, ["пн 2", "вт 3", "ср 4"]);
 
+const freshWeek = resolveRange({ preset: "week", day: "2026-11-30" }, new Date(2026, 10, 30, 16, 0, 0));
+const freshSpan = spanFromReadings(
+  [
+    reading(new Date(2026, 10, 30, 3, 0, 0), 1680),
+    reading(new Date(2026, 10, 30, 10, 0, 0), 0),
+  ],
+  freshWeek,
+  new Date(2026, 10, 30, 16, 0, 0),
+);
+assert.equal(freshSpan.series.filter((value) => value != null).length, 1);
+assert.deepEqual(chartOf(freshSpan.series, freshSpan.labels, freshSpan.opening, true), {
+  labels: ["пн 30", "сейчас"],
+  values: [1680, 0],
+});
+
 const month = resolveRange({ preset: "month", day: "2026-10-15" }, now);
 assert.equal(month.includesNow, false);
 assert.equal(month.labels.length, 31);

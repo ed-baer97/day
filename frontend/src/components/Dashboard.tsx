@@ -297,7 +297,15 @@ function Overview({
       }
       return known ? sum : null;
     });
-    const chart = chartOf(summed, range.labels);
+    let opening = 0;
+    let knownOpening = false;
+    for (const row of rows) {
+      const value = day.get(row.station.id)?.opening;
+      if (value == null) continue;
+      opening += value;
+      knownOpening = true;
+    }
+    const chart = chartOf(summed, range.labels, knownOpening ? opening : null, range.includesNow);
     if (chart.labels.length > 0) return chart;
     if (!range.includesNow || !rows.some((row) => row.gas != null)) return chart;
     const nowIndex = range.indexAt(Date.now());

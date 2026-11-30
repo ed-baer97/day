@@ -201,7 +201,12 @@ export default function StationDetailPage({
 
   const prev = index > 0 ? stations[index - 1] : stations[stations.length - 1];
   const next = index >= 0 && index < stations.length - 1 ? stations[index + 1] : stations[0];
-  const levelChart = chartOf(series?.series ?? [], series?.labels ?? range.labels);
+  const levelChart = chartOf(
+    series?.series ?? [],
+    series?.labels ?? range.labels,
+    series?.opening ?? null,
+    range.includesNow,
+  );
   const hasDay = series?.opening != null;
   const freeLiters =
     hasTanks && live ? freeVolumeLiters(live.capacity, live.remainder) : null;
