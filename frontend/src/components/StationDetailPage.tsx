@@ -47,7 +47,6 @@ import ShiftReportView from "./ShiftReportView";
 import StationCashiersCard from "./StationCashiersCard";
 import { useToast } from "./Toast";
 import type { StationTab } from "../layout/sections";
-import { DrawerClose, MenuButton, useDrawer } from "../layout/menu";
 
 type DetailTab = StationTab;
 
@@ -74,7 +73,6 @@ export default function StationDetailPage({
 }) {
   const { session } = useAuth();
   const toast = useToast();
-  const [menuOpen, setMenuOpen] = useDrawer();
   const canManage = isAdmin(session);
   const owner = isOwner(session);
   const canSeeStaffAndShifts = canManage || owner;
@@ -305,6 +303,12 @@ export default function StationDetailPage({
 
   return (
     <div className="dash">
+      {sectionNavExternal ? null : (
+        <nav className="station-section-bar" aria-label="Разделы заправки">
+          <p className="kicker">Заправка</p>
+          {stationSections}
+        </nav>
+      )}
       <div className="st-detail-nav">
         <div className="st-detail-nav-main">
           {onBack && !(owner && stations.length < 2) ? (
@@ -458,20 +462,7 @@ export default function StationDetailPage({
         </div>
       </div>
 
-      <div className={`admin-shell${sectionNavExternal ? " station-tabs-external" : ""}${menuOpen ? " menu-open" : ""}`}>
-        {sectionNavExternal ? null : (
-          <MenuButton pressed={menuOpen} onClick={() => setMenuOpen((open) => !open)} />
-        )}
-        {menuOpen && !sectionNavExternal ? (
-          <button type="button" className="drawer-backdrop" aria-label="Закрыть меню" onClick={() => setMenuOpen(false)} />
-        ) : null}
-        <nav className="admin-nav station-page-nav drawer-nav" aria-label="Разделы заправки" onClick={() => setMenuOpen(false)}>
-          <div className="drawer-head">
-            <p className="kicker">Заправка</p>
-            <DrawerClose onClick={() => setMenuOpen(false)} />
-          </div>
-          {stationSections}
-        </nav>
+      <div className="admin-shell station-sections-inline">
         <div className="admin-main">
 
       {tab === "overview" ? (
