@@ -35,6 +35,7 @@ import ShiftReportView from "./ShiftReportView";
 import { useToast } from "./Toast";
 
 type PumpTab = "shift" | "today";
+type CashierPanel = "shift" | "tanks" | "columns" | "reports";
 
 function formatDuration(startIso: string, endIso?: string | null): string {
   const start = new Date(startIso).getTime();
@@ -65,6 +66,7 @@ export default function CashierPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [pumpTab, setPumpTab] = useState<PumpTab>("shift");
+  const [panel, setPanel] = useState<CashierPanel>("shift");
   const [shiftNote, setShiftNote] = useState("");
   const [busyShift, setBusyShift] = useState(false);
   const [closeModalOpen, setCloseModalOpen] = useState(false);
@@ -261,6 +263,7 @@ export default function CashierPage() {
       setSelectedReport(null);
       setShiftNote("");
       setPumpTab("shift");
+      setPanel("shift");
       await loadWorkspace();
       toast.ok("Смена открыта");
     } catch (err) {
@@ -279,6 +282,7 @@ export default function CashierPage() {
       setCloseModalOpen(false);
       setShiftNote("");
       setSelectedReport(closed);
+      setPanel("reports");
       await loadWorkspace();
       toast.ok("Смена закрыта · сформирован итоговый отчёт");
       window.setTimeout(() => {
@@ -312,6 +316,7 @@ export default function CashierPage() {
   async function handleOpenShiftReport(shiftId: string) {
     if (!stationId) return;
     setReportLoadingId(shiftId);
+    setPanel("reports");
     try {
       const detail = await api.shiftReport(stationId, shiftId);
       setSelectedReport(detail);
@@ -363,6 +368,31 @@ export default function CashierPage() {
 
         {error ? <p className="tank-error">{error}</p> : null}
 
+        <div className="admin-shell">
+          <nav className="admin-nav" aria-label="Разделы кассы">
+            <p className="kicker">Касса</p>
+            {(
+              [
+                ["shift", "Смена", "Открытие и итог"],
+                ["tanks", "Цистерна", "Уровень и датчик"],
+                ["columns", "Колонки", "Фактический расход"],
+                ["reports", "Отчёты", "История смен"],
+              ] as const
+            ).map(([id, label, note]) => (
+              <button
+                key={id}
+                type="button"
+                className={panel === id ? "active" : ""}
+                aria-current={panel === id ? "page" : undefined}
+                onClick={() => setPanel(id)}
+              >
+                <span className="admin-nav-label">{label}</span>
+                <small>{note}</small>
+              </button>
+            ))}
+          </nav>
+          <div className="admin-main">
+        {panel === "shift" ? (
         <section className="dash-card shift-banner no-print">
           <div className="shift-banner-main">
             <div>
@@ -474,7 +504,9 @@ export default function CashierPage() {
             </div>
           ) : null}
         </section>
+        ) : null}
 
+        {panel === "tanks" ? (
         <section className="dash-card no-print">
           <div className="card-head-inline cashier-tank-head" style={{ marginBottom: 12 }}>
             <div className="cashier-tank-copy">
@@ -577,7 +609,9 @@ export default function CashierPage() {
             </div>
           )}
         </section>
+        ) : null}
 
+        {panel === "columns" ? (
         <section className="dash-card no-print">
           <div className="card-head-inline" style={{ marginBottom: 12 }}>
             <div>
@@ -735,7 +769,10 @@ export default function CashierPage() {
             </>
           )}
         </section>
+        ) : null}
 
+        {panel === "reports" ? (
+        <>
         <div ref={reportSectionRef}>
           {selectedReport ? (
             <ShiftReportView
@@ -830,6 +867,10 @@ export default function CashierPage() {
             </div>
           )}
         </section>
+        </>
+        ) : null}
+          </div>
+        </div>
 
         <ConfirmModal
           open={gasConfirmOpen}

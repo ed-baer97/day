@@ -218,3 +218,54 @@ select {
   font-size: 12px;
   border-radius: 10px;
 }
+
+.app-frame {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.app-side {
+  display: none;
+}
+.dash-section-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 901px) {
+  .app:has(.app-side) .app-frame {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 18px;
+    padding: 16px 18px 0;
+  }
+  .app-side {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 96px);
+    overflow: auto;
+  }
+  .app-side .admin-nav {
+    position: static;
+  }
+  .app:has(.app-side) .nav-pages,
+  .app:has(.cashier-workspace) .nav-pages {
+    display: none;
+  }
+  .dash-section-nav {
+    display: none;
+  }
+}

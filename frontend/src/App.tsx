@@ -8,6 +8,8 @@ import CashierPage from "./components/CashierPage";
 import Dashboard from "./components/Dashboard";
 import Landing from "./components/Landing";
 import Topbar, { type NetworkStats } from "./layout/Topbar";
+import SideNav from "./layout/SideNav";
+import type { DashSection } from "./layout/sections";
 import { isLowFill, usePublicLevels } from "./liveLevels";
 import MapScreen, { type MapSelection } from "./pages/MapScreen";
 import SupplyPage from "./pages/SupplyPage";
@@ -191,7 +193,17 @@ export default function App() {
     return [...stationPoints, ...truckPoints];
   }, [stations, catalog.trucks]);
 
+  const [dashSection, setDashSection] = useState<DashSection>("summary");
+  const owner = caps.owner;
+  const showFleet = !owner || stations.length > 1;
+
+  function openDashSection(section: DashSection) {
+    setDashSection(section);
+    go({ screen: "dashboard", dashStationId: null });
+  }
+
   function goHomeDashboard() {
+    setDashSection("summary");
     go(emptyRoute(caps.homeScreen));
   }
 
@@ -230,7 +242,21 @@ export default function App() {
           go(emptyRoute("landing"));
         }}
       />
-
+      <div className="app-frame">
+        <SideNav
+          session={session}
+          screen={screen}
+          owner={owner}
+          showFleet={showFleet}
+          dashSection={dashSection}
+          stationOpen={dashStationId != null}
+          onOpenSection={openDashSection}
+          onSelectPage={setPage}
+          onOpenAdminRoot={() => {
+            go({ screen: "admin", adminTab: "stations", adminStationId: null, adminTruckId: null });
+          }}
+        />
+        <div className="app-content">
       {screen === "cashier" ? (
         <CashierPage />
       ) : screen === "map" ? (
@@ -318,6 +344,8 @@ export default function App() {
         <main className="page dash-page" ref={dashRef}>
           <Dashboard
             stationId={dashStationId}
+            section={dashSection}
+            onSection={openDashSection}
             onOpenStation={setDashStationId}
             onOpenAdminStation={caps.admin ? openAdminStation : undefined}
             onOpenMapStation={canOpenMap ? openStationOnMap : undefined}
@@ -338,6 +366,8 @@ export default function App() {
           />
         </main>
       )}
+        </div>
+      </div>
     </div>
   );
 }

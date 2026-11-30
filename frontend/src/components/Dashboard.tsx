@@ -18,6 +18,7 @@ import PeriodSwitch from "./PeriodSwitch";
 import StationCashiersCard from "./StationCashiersCard";
 import StationDetailPage from "./StationDetailPage";
 import StationListRow from "./StationListRow";
+import { cabinetSections, type DashSection } from "../layout/sections";
 
 type StatusFilter = "all" | "low" | "offline" | "no_sensor" | "ok";
 type SortBy = "attention" | "fill_asc" | "liters_desc" | "change_desc" | "name_asc";
@@ -26,12 +27,16 @@ type ChartMode = "remainder" | "change" | "by_region";
 
 export default function Dashboard({
   stationId,
+  section,
+  onSection,
   onOpenStation,
   onOpenAdminStation,
   onOpenMapStation,
   onOpenAdminReconcile,
 }: {
   stationId: string | null;
+  section: DashSection;
+  onSection: (section: DashSection) => void;
   onOpenStation: (id: string | null) => void;
   onOpenAdminStation?: (id: string) => void;
   onOpenMapStation?: (id: string) => void;
@@ -49,10 +54,18 @@ export default function Dashboard({
       />
     );
   }
-  return <Overview onOpenStation={onOpenStation} />;
+  return <Overview section={section} onSection={onSection} onOpenStation={onOpenStation} />;
 }
 
-function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
+function Overview({
+  section,
+  onSection,
+  onOpenStation,
+}: {
+  section: DashSection;
+  onSection: (section: DashSection) => void;
+  onOpenStation: (id: string) => void;
+}) {
   const { session } = useAuth();
   const owner = isOwner(session);
   const catalog = useCatalog();
@@ -274,10 +287,30 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
   function pickFilter(next: StatusFilter) {
     setStatusFilter(next);
     setCurrentPage(1);
+    if (showFleet) onSection("stations");
   }
+
+  const sections = cabinetSections(owner, showFleet);
+  const active = sections.some((item) => item.id === section) ? section : "summary";
 
   return (
     <div className="dash">
+      <nav className="dash-section-nav admin-nav" aria-label="Разделы кабинета">
+        {sections.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={active === item.id ? "active" : ""}
+            aria-current={active === item.id ? "page" : undefined}
+            onClick={() => onSection(item.id)}
+          >
+            <span className="admin-nav-label">{item.label}</span>
+            <small>{item.note}</small>
+          </button>
+        ))}
+      </nav>
+      {active === "summary" ? (
+      <>
       <header className="dash-hero">
         <div>
           <p className="kicker">
@@ -361,7 +394,34 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
       </div>
 
       <div className="dash-charts">
-        {showFleet ? (
+        <section className="dash-card">
+          <h3>{range.chartTitle}</h3>
+          <p className="dash-muted">
+            {totals.inflow > 0 ? (
+              <>Приход {liters(totals.inflow)} — рост уровня с учётом колонки. </>
+            ) : null}
+            Линия — газ, который уже был, по замерам датчика.
+          </p>
+          {historyLoading && levelChart.labels.length === 0 ? (
+            <p className="dash-muted">Загрузка замеров…</p>
+          ) : levelChart.labels.length === 0 ? (
+            <p className="dash-muted">Замера датчика за этот срок ещё нет.</p>
+          ) : (
+            <LineChart
+              labels={levelChart.labels}
+              series={[{ name: "Остаток", color: "var(--sea)", values: levelChart.values }]}
+            />
+          )}
+        </section>
+      </div>
+      </>
+      ) : null}
+
+      {active === "compare" ? (
+      <div className="dash-charts">
+        <div className="dash-section-tools">
+          <PeriodSwitch />
+        </div>
         <section className="dash-card">
           <div className="card-head-inline">
             <h3>Сравнение АГЗС</h3>
@@ -399,29 +459,10 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
             <BarChart labels={chartData.labels} series={chartData.series} />
           )}
         </section>
-        ) : null}
-        <section className="dash-card">
-          <h3>{range.chartTitle}</h3>
-          <p className="dash-muted">
-            {totals.inflow > 0 ? (
-              <>Приход {liters(totals.inflow)} — рост уровня с учётом колонки. </>
-            ) : null}
-            Линия — газ, который уже был, по замерам датчика.
-          </p>
-          {historyLoading && levelChart.labels.length === 0 ? (
-            <p className="dash-muted">Загрузка замеров…</p>
-          ) : levelChart.labels.length === 0 ? (
-            <p className="dash-muted">Замера датчика за этот срок ещё нет.</p>
-          ) : (
-            <LineChart
-              labels={levelChart.labels}
-              series={[{ name: "Остаток", color: "var(--sea)", values: levelChart.values }]}
-            />
-          )}
-        </section>
       </div>
+      ) : null}
 
-      {showFleet ? (
+      {active === "stations" ? (
       <section className="dash-section">
         <div className="st-nav-toolbar">
           <div className="st-nav-top">
@@ -432,6 +473,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
               </span>
             </h3>
             <div className="st-view-controls">
+              <PeriodSwitch />
               <div className="mini-tabs" role="group" aria-label="Режим отображения">
                 <button
                   type="button"
@@ -692,7 +734,7 @@ function Overview({ onOpenStation }: { onOpenStation: (id: string) => void }) {
       </section>
       ) : null}
 
-      {owner ? (
+      {active === "cashiers" ? (
         <div style={{ marginTop: 18 }}>
           <StationCashiersCard
             stations={stations}
