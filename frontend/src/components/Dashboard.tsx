@@ -425,10 +425,11 @@ function Overview({
       ) : null}
 
       {active === "compare" ? (
+      <>
+      <div className="dash-section-tools">
+        <PeriodSwitch />
+      </div>
       <div className="dash-charts">
-        <div className="dash-section-tools">
-          <PeriodSwitch />
-        </div>
         <section className="dash-card">
           <div className="card-head-inline">
             <h3>Сравнение АГЗС</h3>
@@ -467,6 +468,7 @@ function Overview({
           )}
         </section>
       </div>
+      </>
       ) : null}
 
       {active === "stations" ? (
