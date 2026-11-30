@@ -265,7 +265,7 @@ select {
   .app:has(.cashier-workspace) .nav-pages {
     display: none;
   }
-  .dash-section-nav {
+  .dash-section-nav.admin-nav {
     display: none;
   }
 }
