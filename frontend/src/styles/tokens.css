@@ -363,11 +363,11 @@ select {
     display: block;
     position: fixed;
     z-index: 50;
-    top: 0;
+    top: var(--topbar-h, 64px);
     left: 0;
     bottom: 0;
     width: min(320px, 86vw);
-    padding: 74px 12px 24px;
+    padding: 14px 12px 24px;
     background: var(--bg);
     transform: translateX(-105%);
     transition: transform 0.2s ease;
@@ -401,12 +401,12 @@ select {
   .admin-shell > .drawer-nav {
     position: fixed;
     z-index: 50;
-    top: 0;
+    top: var(--topbar-h, 64px);
     left: 0;
     bottom: 0;
     width: min(320px, 86vw);
     margin: 0;
-    padding: 74px 12px 24px;
+    padding: 14px 12px 24px;
     background: var(--panel);
     border-radius: 0 16px 16px 0;
     transform: translateX(-105%);

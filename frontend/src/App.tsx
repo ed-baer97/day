@@ -211,6 +211,18 @@ export default function App() {
     setMenuOpen(false);
   }, [screen, dashSection, stationTab, dashStationId, setMenuOpen]);
 
+  useEffect(() => {
+    const bar = document.querySelector<HTMLElement>(".topbar");
+    if (!bar) return;
+    const apply = () => {
+      document.documentElement.style.setProperty("--topbar-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [session, screen]);
+
   const menuAvailable =
     screenFor(session, "dashboard") === "dashboard" ||
     screenFor(session, "map") === "map" ||
