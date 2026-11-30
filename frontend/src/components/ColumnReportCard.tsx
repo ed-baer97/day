@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ColumnsMode, DispenseReading, LevelReading, TankDevice } from "../api/client";
+import type { ColumnsMode, DispenseReading } from "../api/client";
 import {
   bucketCaption,
-  buildLiveTankSamples,
   columnDispenseReport,
   type ColumnOperation,
   type ColumnReport,
@@ -16,7 +15,6 @@ import {
   tenge,
   timeHMS,
 } from "../format";
-import type { LiveLevel } from "../liveLevels";
 import type { TimeRange } from "../period";
 import { BarChart } from "./Charts";
 import PeriodSwitch from "./PeriodSwitch";
@@ -35,10 +33,7 @@ function operationStartNote(op: ColumnOperation): string | null {
 }
 
 export default function ColumnReportCard({
-  points,
   range,
-  devices,
-  live,
   loading,
   outflow = 0,
   dispenses = [],
@@ -46,10 +41,7 @@ export default function ColumnReportCard({
   columnsMode,
   onConfigureColumns,
 }: {
-  points: LevelReading[];
   range: TimeRange;
-  devices: TankDevice[];
-  live: LiveLevel | null;
   loading: boolean;
   outflow?: number;
   dispenses?: DispenseReading[];
@@ -59,11 +51,11 @@ export default function ColumnReportCard({
 }) {
   const computedReport = useMemo(() => {
     if (precomputedReport) return precomputedReport;
-    const liveTanks = buildLiveTankSamples(live, devices, points, range.includesNow);
-    return columnDispenseReport(points, range, liveTanks, new Date(), outflow, dispenses, {
+    return columnDispenseReport(range, dispenses, {
       mode: columnsMode,
+      sensorOutflowLiters: outflow,
     });
-  }, [precomputedReport, live, devices, points, range, outflow, dispenses, columnsMode]);
+  }, [precomputedReport, range, outflow, dispenses, columnsMode]);
 
   const report = precomputedReport ?? computedReport;
   const [showAllOps, setShowAllOps] = useState(false);
@@ -114,7 +106,7 @@ export default function ColumnReportCard({
         <div className="fiscal-step">
           <span>Расход резервуара</span>
           <strong>
-            {loading && points.length === 0
+            {loading
               ? "…"
               : report.tankOutflowLiters != null
                 ? liters(report.tankOutflowLiters)
@@ -126,7 +118,7 @@ export default function ColumnReportCard({
         <div className="fiscal-step">
           <span>Счётчики ТРК ({report.columnCount})</span>
           <strong>
-            {loading && points.length === 0 && report.opsTotal === 0
+            {loading && report.opsTotal === 0
               ? "…"
               : litersPrecise(report.total)}
           </strong>
@@ -269,7 +261,7 @@ export default function ColumnReportCard({
       </div>
 
       <h3 style={{ marginTop: 0 }}>Заправки за период ({report.operations.length})</h3>
-      {loading && points.length === 0 && report.opsTotal === 0 ? (
+      {loading && report.opsTotal === 0 ? (
         <p className="dash-muted">Загрузка данных по колонкам…</p>
       ) : report.operations.length === 0 ? (
         <p className="dash-muted">За этот срок наливов с колонок не было.</p>

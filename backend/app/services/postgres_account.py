@@ -816,7 +816,11 @@ def list_level_series(
     bucket: str,
     offset_minutes: int,
 ) -> list[StationLevelSeriesOut]:
-    """Последний замер резервуара в каждом часе или дне. Сумму по АГЗС собирает витрина."""
+    """Последний замер резервуара в каждом часе или дне. Сумму по АГЗС собирает витрина.
+
+    inflow_liters — накопленный приход книги по резервуарам станции (Tank.receipts_liters),
+    без фильтрации по интервалу since..until.
+    """
     if not station_ids:
         return []
     series_sql = text(

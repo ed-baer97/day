@@ -151,11 +151,8 @@ def _book_remainder(target: Any) -> float:
         if actual is not None:
             return float(actual)
         return float(target.opening_liters)
-    baseline = getattr(target, "dispense_before_receipts", None)
-    if baseline is None:
-        baseline = float(getattr(target, "dispense_liters", 0) or 0)
-        target.dispense_before_receipts = baseline
-    dispense_since = float(getattr(target, "dispense_liters", 0) or 0) - float(baseline)
+    baseline = float(getattr(target, "dispense_before_receipts", 0) or 0)
+    dispense_since = float(getattr(target, "dispense_liters", 0) or 0) - baseline
     return calculate_remainder(
         float(target.opening_liters),
         float(getattr(target, "receipts_liters", 0) or 0),
@@ -174,7 +171,7 @@ def _gauge_is_the_book(target: Any) -> bool:
 
 
 def _adopt_opening(target: Any, liters: float) -> None:
-    if target.opening_liters is None or _gauge_is_the_book(target) or not _receipts_connected(target):
+    if target.opening_liters is None or not _receipts_connected(target):
         target.opening_liters = liters
 
 
@@ -355,6 +352,12 @@ def apply_receipt_volume(target: Any, volume_liters: float, *, at: datetime | No
         target.pending_receipt_liters += volume_liters
     else:
         _arm_sensor_watch(target, at)
+        if (
+            not _receipts_connected(target)
+            and volume_liters > 0
+            and getattr(target, "dispense_before_receipts", None) is None
+        ):
+            target.dispense_before_receipts = float(getattr(target, "dispense_liters", 0) or 0)
         target.receipts_liters += volume_liters
         recompute_tank_book(target)
 

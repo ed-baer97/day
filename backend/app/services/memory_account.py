@@ -211,7 +211,7 @@ def list_level_series(
     bucket: str,
     offset_minutes: int,
 ) -> list[StationLevelSeriesOut]:
-    """В памяти журнал замеров не хранится. Приход отдаём, чтобы витрина подключила его без отдельных запросов."""
+    """В памяти журнал замеров не хранится. Приход (накопленный по книге) отдаём без отдельных запросов."""
     del since, until, bucket, offset_minutes
     rows: list[StationLevelSeriesOut] = []
     for station_id in station_ids:

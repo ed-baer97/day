@@ -14,7 +14,6 @@ export type SensorDay = {
   labels: string[];
   bucketStart: number[];
   bucketEnd: number[];
-  points: LevelReading[];
   includesNow: boolean;
 };
 
@@ -28,7 +27,6 @@ export function emptySensorDay(range: TimeRange): SensorDay {
     labels: range.labels,
     bucketStart: range.buckets.map((bucket) => bucket.startMs),
     bucketEnd: range.buckets.map((bucket) => bucket.endMs),
-    points: [],
     includesNow: range.includesNow,
   };
 }
@@ -38,17 +36,8 @@ function inRange(row: LevelReading, range: TimeRange): boolean {
   return time >= range.start.getTime() && time < range.end.getTime();
 }
 
-export function spanFromReadings(rows: LevelReading[], range: TimeRange, now = new Date()): SensorDay {
-  const ordered = [...rows].filter((row) => inRange(row, range)).sort(
-    (a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime()
-  );
-  const base = emptySensorDay(range);
-  if (ordered.length === 0) return base;
-  const series = base.series.slice();
-  for (const row of ordered) {
-    const index = range.indexAt(new Date(row.recorded_at).getTime());
-    if (index >= 0) series[index] = row.remainder_liters;
-  }
+function carrySeries(values: (number | null)[], range: TimeRange, now: Date): (number | null)[] {
+  const series = values.slice();
   const current = range.indexAt(now.getTime());
   const lastIndex = range.includesNow && current >= 0 ? current : series.length - 1;
   let carry: number | null = null;
@@ -56,6 +45,21 @@ export function spanFromReadings(rows: LevelReading[], range: TimeRange, now = n
     if (series[index] != null) carry = series[index];
     else if (carry != null) series[index] = carry;
   }
+  return series;
+}
+
+export function spanFromReadings(rows: LevelReading[], range: TimeRange, now = new Date()): SensorDay {
+  const ordered = [...rows].filter((row) => inRange(row, range)).sort(
+    (a, b) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime()
+  );
+  const base = emptySensorDay(range);
+  if (ordered.length === 0) return base;
+  const raw = base.series.slice();
+  for (const row of ordered) {
+    const index = range.indexAt(new Date(row.recorded_at).getTime());
+    if (index >= 0) raw[index] = row.remainder_liters;
+  }
+  const series = carrySeries(raw, range, now);
   const opening = ordered[0].remainder_liters;
   const closing = ordered[ordered.length - 1].remainder_liters;
   return {
@@ -64,7 +68,6 @@ export function spanFromReadings(rows: LevelReading[], range: TimeRange, now = n
     closing,
     outflow: Math.max(0, opening - closing),
     series,
-    points: ordered,
   };
 }
 
@@ -103,18 +106,6 @@ const HISTORY_BUCKET: Record<TimeRange["preset"], "hour" | "day"> = {
   week: "day",
   month: "day",
 };
-
-function carrySeries(values: (number | null)[], range: TimeRange, now: Date): (number | null)[] {
-  const series = values.slice();
-  const current = range.indexAt(now.getTime());
-  const lastIndex = range.includesNow && current >= 0 ? current : series.length - 1;
-  let carry: number | null = null;
-  for (let index = 0; index <= lastIndex && index < series.length; index++) {
-    if (series[index] != null) carry = series[index];
-    else if (carry != null) series[index] = carry;
-  }
-  return series;
-}
 
 /** Один запрос на всю сеть: последний замер часа или дня, приход уже внутри ответа. */
 export async function loadNetworkSpan(range: TimeRange): Promise<Map<string, SensorDay>> {
@@ -163,62 +154,8 @@ export async function loadNetworkSpan(range: TimeRange): Promise<Map<string, Sen
       labels: range.labels,
       bucketStart: range.buckets.map((bucket) => bucket.startMs),
       bucketEnd: range.buckets.map((bucket) => bucket.endMs),
-      points: [],
       includesNow: range.includesNow,
     });
   }
   return map;
-}
-
-export async function loadStationSpan(stationId: string, range: TimeRange): Promise<SensorDay> {
-  const since = range.start.toISOString();
-  const devices = await api.tankDevices(stationId);
-  if (devices.length === 0) return emptySensorDay(range);
-  const receipts = range.countsReceipts
-    ? await Promise.all(
-        devices.map((device) =>
-          api
-            .stationTankState(stationId, device.id)
-            .then((state) => state.receipts_liters || 0)
-            .catch(() => 0)
-        )
-      )
-    : [];
-  const inflow = receipts.reduce((sum, value) => sum + value, 0);
-  const perTank = await Promise.all(
-    devices.map((device) => api.tankLevels(stationId, device.id, since, 5000).catch(() => [] as LevelReading[]))
-  );
-  const sampledAt = new Date();
-  const series: (number | null)[] = Array(range.labels.length).fill(null);
-  let outflow = 0;
-  let opening = 0;
-  let closing = 0;
-  let any = false;
-  const points: LevelReading[] = [];
-  perTank.forEach((rows) => {
-    const part = spanFromReadings(rows, range, sampledAt);
-    if (part.opening == null || part.closing == null) return;
-    any = true;
-    opening += part.opening;
-    closing += part.closing;
-    outflow += part.outflow;
-    part.series.forEach((value, index) => {
-      if (value == null) return;
-      series[index] = (series[index] ?? 0) + value;
-    });
-    points.push(...part.points);
-  });
-  if (!any) return { ...emptySensorDay(range), inflow };
-  return {
-    opening,
-    closing,
-    inflow,
-    outflow,
-    series,
-    labels: range.labels,
-    bucketStart: range.buckets.map((bucket) => bucket.startMs),
-    bucketEnd: range.buckets.map((bucket) => bucket.endMs),
-    points,
-    includesNow: range.includesNow,
-  };
 }

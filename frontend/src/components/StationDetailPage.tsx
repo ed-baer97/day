@@ -31,7 +31,6 @@ import {
 } from "../liveLevels";
 import { freeVolumeLiters, SAFE_FILL_PERCENT, safeRefillLiters } from "../policy";
 import {
-  buildLiveTankSamples,
   columnDispenseReport,
   isColumnReportStation,
   stationColumnCount,
@@ -164,18 +163,15 @@ export default function StationDetailPage({
 
   const columnReport = useMemo(() => {
     if (!showColumns) return null;
-    const points = series?.points ?? [];
-    const liveTanks = buildLiveTankSamples(live, devices, points, range.includesNow);
-    const fallbackOutflow = series?.opening != null ? series.outflow : 0;
     const sensorOutflowLiters = series?.opening != null ? series.outflow : null;
     const tankCapacity = devices.reduce((sum, device) => sum + (device.capacity_liters || 0), 0);
-    return columnDispenseReport(points, range, liveTanks, new Date(), fallbackOutflow, dispenses, {
+    return columnDispenseReport(range, dispenses, {
       columnCount: colCount,
       mode: colMode,
       sensorOutflowLiters,
       capacityLiters: tankCapacity > 0 ? tankCapacity : null,
     });
-  }, [showColumns, series, live, devices, range, dispenses, colCount, colMode]);
+  }, [showColumns, series, devices, range, dispenses, colCount, colMode]);
 
   const bookSummary = useMemo(() => {
     const stateList = Object.values(tankStates);
@@ -628,10 +624,7 @@ export default function StationDetailPage({
       {tab === "pumps" ? (
         showColumns && columnReport ? (
           <ColumnReportCard
-            points={series?.points ?? []}
             range={range}
-            devices={devices}
-            live={live}
             loading={historyLoading}
             outflow={hasDay && series ? series.outflow : 0}
             dispenses={dispenses}

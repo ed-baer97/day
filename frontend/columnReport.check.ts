@@ -1,24 +1,11 @@
 import assert from "node:assert/strict";
-import type { DispenseReading, LevelReading } from "./src/api/client";
+import type { DispenseReading } from "./src/api/client";
 import {
-  buildLiveTankSamples,
   columnDispenseReport,
   isColumnReportStation,
   stationColumnCount,
 } from "./src/columnReport";
 import { resolveRange, todayPeriod } from "./src/period";
-
-function reading(stamp: Date, liters: number, delta: number | null, tank = "tank-r1"): LevelReading {
-  return {
-    id: String(stamp.getTime()),
-    tank_id: tank,
-    volts: null,
-    remainder_liters: liters,
-    fill_percent: null,
-    recorded_at: stamp.toISOString(),
-    delta_liters: delta,
-  };
-}
 
 const now = new Date(2026, 10, 18, 8, 30, 0);
 const today = resolveRange(todayPeriod(now), now);
@@ -42,18 +29,7 @@ assert.equal(stationColumnCount({}), 2);
 assert.equal(stationColumnCount({ columns_count: 4 }), 4);
 assert.equal(stationColumnCount({ columns_count: 12 }), 8);
 
-const report = columnDispenseReport(
-  [
-    reading(new Date(2026, 10, 18, 1, 0, 0), 10000, null),
-    reading(new Date(2026, 10, 18, 2, 10, 0), 9700, -300),
-    reading(new Date(2026, 10, 18, 3, 0, 0), 10200, 500),
-    reading(new Date(2026, 10, 18, 4, 20, 0), 10000, -200),
-    reading(new Date(2026, 10, 18, 5, 0, 0), 9999.4, -0.6),
-  ],
-  today,
-  [{ tankId: "tank-r1", remainder: 9800, measuredAt: new Date(2026, 10, 18, 8, 20, 0).toISOString() }],
-  now,
-);
+const report = columnDispenseReport(today);
 
 assert.equal(report.source, "edge");
 assert.equal(report.columnCount, 2);
@@ -65,30 +41,7 @@ assert.equal(report.discrepancyLiters, 0);
 assert.equal(report.status, "ok");
 assert.equal(report.opsTotal, 0);
 
-const fallbackSamples = buildLiveTankSamples(
-  {
-    tanks: [
-      {
-        code: "R-1",
-        remainder_liters: 9800,
-        measured_at: new Date(2026, 10, 18, 8, 20, 0).toISOString(),
-      },
-    ],
-  },
-  [],
-  [reading(new Date(2026, 10, 18, 1, 0, 0), 10000, null, "tank-r1")],
-  true,
-);
-assert.equal(fallbackSamples.length, 1);
-assert.equal(fallbackSamples[0].tankId, "tank-r1");
-
-const fallbackReport = columnDispenseReport(
-  [reading(new Date(2026, 10, 18, 1, 0, 0), 10000, null)],
-  today,
-  [],
-  now,
-  251,
-);
+const fallbackReport = columnDispenseReport(today, [], { sensorOutflowLiters: 251 });
 assert.equal(fallbackReport.columns[0].total, 0);
 assert.equal(fallbackReport.columns[1].total, 0);
 assert.equal(fallbackReport.total, 0);
@@ -97,24 +50,6 @@ assert.equal(fallbackReport.discrepancyLiters, -251);
 assert.equal(fallbackReport.status, "ok");
 assert.match(fallbackReport.sensorNote, /вне полосы/);
 assert.equal(fallbackReport.opsTotal, 0);
-
-const riseOnly = columnDispenseReport(
-  [
-    reading(new Date(2026, 10, 18, 6, 0, 0), 8000, null),
-    reading(new Date(2026, 10, 18, 7, 0, 0), 9000, 1000),
-  ],
-  today,
-  [{ tankId: "tank-r1", remainder: 9500, measuredAt: new Date(2026, 10, 18, 8, 0, 0).toISOString() }],
-  now,
-);
-assert.equal(riseOnly.total, 0);
-
-const outside = columnDispenseReport(
-  [reading(new Date(2026, 10, 17, 12, 0, 0), 5000, -400)],
-  today,
-);
-assert.equal(outside.total, 0);
-assert.equal(outside.source, "edge");
 
 const realDispenses: DispenseReading[] = [
   {
@@ -144,25 +79,18 @@ const realDispenses: DispenseReading[] = [
     external_txn_id: "aska-2",
   },
 ];
-const edgeReport = columnDispenseReport([], today, [], now, 0, realDispenses);
+const edgeReport = columnDispenseReport(today, realDispenses);
 assert.equal(edgeReport.source, "edge");
 assert.equal(edgeReport.columns[0].total, 20);
 assert.equal(edgeReport.columns[1].total, 12.75);
 assert.equal(edgeReport.total, 32.75);
 assert.equal(edgeReport.opsTotal, 2);
 
-const strictEdgeEmpty = columnDispenseReport(
-  [
-    reading(new Date(2026, 10, 18, 1, 0, 0), 10000, null),
-    reading(new Date(2026, 10, 18, 2, 10, 0), 9700, -300),
-  ],
-  today,
-  [],
-  now,
-  300,
-  [],
-  { columnCount: 3, mode: "edge" },
-);
+const strictEdgeEmpty = columnDispenseReport(today, [], {
+  columnCount: 3,
+  mode: "edge",
+  sensorOutflowLiters: 300,
+});
 assert.equal(strictEdgeEmpty.source, "edge");
 assert.equal(strictEdgeEmpty.columnCount, 3);
 assert.equal(strictEdgeEmpty.total, 0);
@@ -171,15 +99,11 @@ assert.equal(strictEdgeEmpty.discrepancyLiters, -300);
 assert.equal(strictEdgeEmpty.status, "warn");
 assert.equal(strictEdgeEmpty.sensorNote, "уход без колонки");
 
-const virtualFourCols = columnDispenseReport(
-  [reading(new Date(2026, 10, 18, 1, 0, 0), 10000, null)],
-  today,
-  [],
-  now,
-  400,
-  [],
-  { columnCount: 4, mode: "virtual" },
-);
+const virtualFourCols = columnDispenseReport(today, [], {
+  columnCount: 4,
+  mode: "virtual",
+  sensorOutflowLiters: 400,
+});
 assert.equal(virtualFourCols.source, "edge");
 assert.equal(virtualFourCols.columnCount, 4);
 assert.equal(virtualFourCols.total, 0);
@@ -187,11 +111,7 @@ assert.equal(virtualFourCols.tankOutflowLiters, 400);
 assert.equal(virtualFourCols.columns[3].total, 0);
 
 const zeroSensorEdge = columnDispenseReport(
-  [],
   today,
-  [],
-  now,
-  0,
   [
     {
       ...realDispenses[0],
@@ -209,7 +129,7 @@ assert.equal(zeroSensorEdge.discrepancyLiters, 80);
 assert.equal(zeroSensorEdge.status, "ok");
 assert.match(zeroSensorEdge.sensorNote, /ориентир/);
 
-const silentSensorEdge = columnDispenseReport([], today, [], now, 0, realDispenses, {
+const silentSensorEdge = columnDispenseReport(today, realDispenses, {
   columnCount: 2,
   mode: "edge",
   sensorOutflowLiters: null,
@@ -221,7 +141,7 @@ assert.equal(silentSensorEdge.discrepancyLiters, null);
 assert.equal(silentSensorEdge.status, "ok");
 assert.equal(silentSensorEdge.sensorNote, "датчик недоступен");
 
-const silentSensorIdle = columnDispenseReport([], today, [], now, 0, [], {
+const silentSensorIdle = columnDispenseReport(today, [], {
   columnCount: 2,
   mode: "edge",
   sensorOutflowLiters: null,
@@ -231,11 +151,7 @@ assert.equal(silentSensorIdle.discrepancyLiters, null);
 assert.equal(silentSensorIdle.status, "ok");
 
 const zeroSensorUnder50 = columnDispenseReport(
-  [],
   today,
-  [],
-  now,
-  0,
   [
     {
       ...realDispenses[0],
@@ -251,7 +167,7 @@ assert.equal(zeroSensorUnder50.tankOutflowLiters, 0);
 assert.equal(zeroSensorUnder50.discrepancyLiters, 40);
 assert.equal(zeroSensorUnder50.status, "ok");
 
-const zeroSensorIdle = columnDispenseReport([], today, [], now, 0, [], {
+const zeroSensorIdle = columnDispenseReport(today, [], {
   columnCount: 2,
   mode: "edge",
   sensorOutflowLiters: 0,
@@ -261,11 +177,7 @@ assert.equal(zeroSensorIdle.discrepancyLiters, 0);
 assert.equal(zeroSensorIdle.status, "ok");
 
 const activeSensorWithinTolerance = columnDispenseReport(
-  [],
   today,
-  [],
-  now,
-  0,
   [
     {
       ...realDispenses[0],
@@ -282,11 +194,7 @@ assert.equal(activeSensorWithinTolerance.discrepancyLiters, 40);
 assert.equal(activeSensorWithinTolerance.status, "ok");
 
 const activeSensorOverTolerance = columnDispenseReport(
-  [],
   today,
-  [],
-  now,
-  0,
   [
     {
       ...realDispenses[0],
@@ -407,7 +315,7 @@ const detailedDispenses: DispenseReading[] = [
   },
 ];
 
-const detailedReport = columnDispenseReport([], today, [], now, 0, detailedDispenses);
+const detailedReport = columnDispenseReport(today, detailedDispenses);
 assert.equal(detailedReport.operations.length, 5);
 assert.deepEqual(
   detailedReport.operations.map((op) => op.id),

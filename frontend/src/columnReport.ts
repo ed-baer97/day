@@ -1,4 +1,4 @@
-import type { ColumnsMode, DispenseReading, LevelReading } from "./api/client";
+import type { ColumnsMode, DispenseReading } from "./api/client";
 import type { TimeRange } from "./period";
 import { sensorCue } from "./sensorBand";
 
@@ -50,33 +50,6 @@ export type ColumnReport = {
   labels: string[];
 };
 
-export type LiveTankSample = {
-  tankId: string;
-  remainder: number;
-  measuredAt: string | null;
-};
-
-export function buildLiveTankSamples(
-  live: { tanks: { code: string; remainder_liters: number | null; measured_at: string | null }[] } | null,
-  devices: { id: string; code: string }[],
-  points: LevelReading[],
-  includesNow: boolean,
-): LiveTankSample[] {
-  if (!includesNow || !live) return [];
-  const samples: LiveTankSample[] = [];
-  for (const tank of live.tanks) {
-    const device = devices.find((item) => item.code === tank.code);
-    const tankId = device?.id ?? (live.tanks.length === 1 ? points[0]?.tank_id : undefined);
-    if (!tankId || tank.remainder_liters == null) continue;
-    samples.push({
-      tankId,
-      remainder: tank.remainder_liters,
-      measuredAt: tank.measured_at,
-    });
-  }
-  return samples;
-}
-
 export function isColumnReportStation(station: {
   code?: string | null;
   name?: string | null;
@@ -108,11 +81,7 @@ export function bucketCaption(range: TimeRange, label: string): string {
  * оно остаётся отдельно, как уход по датчику.
  */
 export function columnDispenseReport(
-  _points: LevelReading[],
   range: TimeRange,
-  _liveTanks: LiveTankSample[] = [],
-  _now = new Date(),
-  fallbackOutflow = 0,
   realDispenses: DispenseReading[] = [],
   options?: {
     columnCount?: number;
@@ -194,7 +163,7 @@ export function columnDispenseReport(
   let discrepancyLiters: number | null;
 
   const rawSensorOutflow =
-    options?.sensorOutflowLiters !== undefined ? options.sensorOutflowLiters : fallbackOutflow;
+    options?.sensorOutflowLiters !== undefined ? options.sensorOutflowLiters : 0;
   if (rawSensorOutflow == null || !Number.isFinite(rawSensorOutflow)) {
     tankOutflowLiters = null;
     discrepancyLiters = null;
