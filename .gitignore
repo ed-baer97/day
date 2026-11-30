@@ -20,3 +20,4 @@ frontend/dist/
 # Local
 *.sqlite
 tmp/
+tmp_*
