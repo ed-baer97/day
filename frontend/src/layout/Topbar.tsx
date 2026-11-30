@@ -59,8 +59,10 @@ export default function Topbar({
   const canAdmin = screenFor(session, "admin") === "admin";
   const showDashboardNav = canDashboard && !(caps.owner && stations.length < 2);
   const showNav = canCashier || showDashboardNav || canMap || canSupply || canAdmin;
+  const adminQuickMode = canAdmin && screen === "admin" && !!onOpenAdminStation;
 
   useEffect(() => {
+    if (!adminQuickMode) return;
     function onDocClick(event: MouseEvent) {
       if (quickRef.current && !quickRef.current.contains(event.target as Node)) {
         setQuickOpen(false);
@@ -80,9 +82,7 @@ export default function Topbar({
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
-
-  const adminQuickMode = canAdmin && screen === "admin" && !!onOpenAdminStation;
+  }, [adminQuickMode]);
   const searchableStations = adminQuickMode && allStations ? allStations : stations;
 
   const quickStations = useMemo(() => {
@@ -168,7 +168,7 @@ export default function Topbar({
       </nav>
       ) : null}
 
-      {showDashboardNav ? (
+      {adminQuickMode ? (
       <div className="quick-jumper" ref={quickRef}>
         <button
           type="button"
