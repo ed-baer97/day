@@ -83,11 +83,7 @@ export default function StationListRow({
         </div>
         <div className="st-row-badges">
           {!station.is_active ? <span className="badge warn">скрыта</span> : null}
-          {hasTanks && live ? (
-            <SensorStatusBadge level={live} />
-          ) : (
-            <span className="badge warn">не подключён</span>
-          )}
+          {hasTanks && live ? null : <span className="badge warn">не подключён</span>}
         </div>
         <span className="st-row-chevron" aria-hidden>
           ›
