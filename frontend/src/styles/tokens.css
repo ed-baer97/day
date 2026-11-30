@@ -274,7 +274,7 @@ select {
 }
 
 .dash-section-nav.admin-nav,
-.station-tab-nav {
+.station-tab-nav.admin-nav {
   display: none;
 }
 
@@ -348,6 +348,10 @@ select {
     font-size: 28px;
     line-height: 1;
     cursor: pointer;
+  }
+  .app-side:not(.open) .drawer-close,
+  .admin-shell:not(.menu-open) > .drawer-nav .drawer-close {
+    display: none;
   }
   .drawer-backdrop {
     display: block;
