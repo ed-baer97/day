@@ -191,9 +191,12 @@ def test_full_three_role_rbac_isolation(monkeypatch):
     )
     assert owner_b_res.status_code == 201
 
-    # Admin sees all 3 stations & overview, but CANNOT create cashiers or open shifts
-    assert len(client.get("/api/v1/stations", headers=admin_h).json()) == 3
-    assert len(client.get("/api/v1/stations/overview", headers=admin_h).json()) == 3
+    # Admin sees the seeded network plus the two stations created above.
+    from app.services.station_seed import seed_station_count
+
+    expected = seed_station_count() + 2
+    assert len(client.get("/api/v1/stations", headers=admin_h).json()) == expected
+    assert len(client.get("/api/v1/stations/overview", headers=admin_h).json()) == expected
     assert (
         client.post(
             f"/api/v1/stations/{SEEDED_STATION}/cashiers",

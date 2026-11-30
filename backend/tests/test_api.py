@@ -17,8 +17,10 @@ def test_map_overview():
     r = client.get("/api/v1/map/overview")
     assert r.status_code == 200
     body = r.json()
+    from app.services.station_seed import seed_codes
+
     stations = [point for point in body["points"] if point["kind"] == "station"]
-    assert {point["meta"]["code"] for point in stations} == {"AGZS-AKT-12"}
+    assert {point["meta"]["code"] for point in stations} == seed_codes()
     assert body["active_trips"] == 0
     assert body["open_events"] == 0
 

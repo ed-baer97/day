@@ -1,0 +1,1695 @@
+{
+  "source": "2GIS, регион Актау, запрос «АГЗС», 2026-11-30. Метан (АГНКС) не включён. Своя АГЗС 12 мкр задаётся отдельно.",
+  "stations": [
+    {
+      "id": "c15eb38c-f85d-58e6-9c6d-40880392ef1e",
+      "code": "AGZS-BEY-101",
+      "name": "АГЗС Бейнеу, трасса Бейнеу, 1/2",
+      "address": "Бейнеу, трасса Бейнеу, 1/2",
+      "lat": 44.31493,
+      "lon": 53.562519,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "0f935c37-6aaa-54a0-92a9-31b9870b2000",
+      "code": "AGZS-BEY-102",
+      "name": "АГЗС Жұма",
+      "address": "Бейнеу, улица Султан Бейбарыс, 11/16",
+      "lat": 45.338873,
+      "lon": 55.179878,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "0438d98f-6fd6-53b0-9b30-a5f321bc696f",
+      "code": "AGZS-KAR-101",
+      "name": "АГЗС Qazaq oil",
+      "address": "Жетыбай, улица Жетибай, 1/2",
+      "lat": 43.518587,
+      "lon": 52.080898,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "466a9adc-8905-5c66-a40a-fc83cdc2bb25",
+      "code": "AGZS-KAR-102",
+      "name": "АГЗС TanaGas",
+      "address": "Жетыбай, микрорайон Мунайшы-2, 510/4",
+      "lat": 43.576007,
+      "lon": 52.109627,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f965bfad-1d04-57a5-aa54-ffc7302ef3c3",
+      "code": "AGZS-KAR-103",
+      "name": "АГЗС TanaGas",
+      "address": "Жетыбай, улица Мунайши, 1/3",
+      "lat": 43.512923,
+      "lon": 52.102499,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "ed309eee-d294-5f83-a1bc-7540a679d2ee",
+      "code": "AGZS-KAR-104",
+      "name": "АГЗС TanaGas",
+      "address": "Жетыбай, улица Мунайши, 1/4",
+      "lat": 43.512875,
+      "lon": 52.102985,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "af5136f9-cfee-51c2-b696-24624a3af041",
+      "code": "AGZS-KAR-105",
+      "name": "АГЗС TanaGas",
+      "address": "Курык, Казак аул, 11/12",
+      "lat": 43.196112,
+      "lon": 51.675092,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5e51ac60-1daf-5955-a62d-515511771bf1",
+      "code": "AGZS-KAR-106",
+      "name": "АГЗС Жетыбай, микрорайон Аубакиров, 504",
+      "address": "Жетыбай, микрорайон Аубакиров, 504",
+      "lat": 43.577639,
+      "lon": 52.110057,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "181eedf7-c097-587f-963a-4f51cacbf2e9",
+      "code": "AGZS-KAR-107",
+      "name": "АГЗС Каракия Газ",
+      "address": "Курык, улица Досан батыр, 433",
+      "lat": 43.184279,
+      "lon": 51.67239,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "e2351a47-d301-5b4f-ab6d-68ac1121d6cd",
+      "code": "AGZS-KAR-108",
+      "name": "АГЗС Каракия Газ",
+      "address": "Курык, улица Досан батыр, 576",
+      "lat": 43.181762,
+      "lon": 51.668021,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "bbe9d811-eefe-5e84-a7b5-97c9576f046e",
+      "code": "AGZS-KAR-109",
+      "name": "АГЗС Курык",
+      "address": "Курык",
+      "lat": 43.198857,
+      "lon": 51.674767,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f0049d9d-a4e7-52e3-974a-97032c5f0ed1",
+      "code": "AGZS-KAR-110",
+      "name": "АГЗС Курык, Казак аул, 764",
+      "address": "Курык, Казак аул, 764",
+      "lat": 43.196554,
+      "lon": 51.675087,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "b7b07dda-697a-5f09-9f70-7333fd06a63c",
+      "code": "AGZS-KAR-111",
+      "name": "АГЗС Курык, Промзона, 3/10",
+      "address": "Курык, Промзона, 3/10",
+      "lat": 43.197199,
+      "lon": 51.680854,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "fa2c17b8-e2ec-51bf-82fc-3c5929a1c8a0",
+      "code": "AGZS-SHP-101",
+      "name": "АГЗС Dos",
+      "address": "Шетпе",
+      "lat": 44.126795,
+      "lon": 52.162325,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "a7be7cbf-dbc0-501a-82bc-f7060385ed05",
+      "code": "AGZS-SHP-102",
+      "name": "АГЗС ИП Башенова",
+      "address": "Шетпе",
+      "lat": 44.140647,
+      "lon": 52.173609,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "1d7ec65d-1c3a-5b00-8c08-840ba3890ee9",
+      "code": "AGZS-SHP-103",
+      "name": "АГЗС Шетпе, Промзона, 1/18",
+      "address": "Шетпе, Промзона, 1/18",
+      "lat": 44.138667,
+      "lon": 52.135927,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "ad0d693d-349e-5d67-9643-28d1094c9e0b",
+      "code": "AGZS-SHP-104",
+      "name": "АГЗС Шетпе, микрорайон Жана орпа, 700/18",
+      "address": "Шетпе, микрорайон Жана орпа, 700/18",
+      "lat": 44.12642,
+      "lon": 52.163019,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "2d0e97ab-8c86-5100-b364-d78357752e88",
+      "code": "AGZS-SHP-105",
+      "name": "АГЗС Шетпе, микрорайон Жана орпа-1, 52/10",
+      "address": "Шетпе, микрорайон Жана орпа-1, 52/10",
+      "lat": 44.123094,
+      "lon": 52.167622,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "72670f4e-5f9b-5ffd-a71a-b7e5782789e1",
+      "code": "AGZS-MUN-101",
+      "name": "АГЗС 777",
+      "address": "с. Мангистау, квартал 1в, 12/2",
+      "lat": 43.683521,
+      "lon": 51.311891,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "59e542b6-8225-597c-95a3-99b62f64a2c0",
+      "code": "AGZS-MUN-102",
+      "name": "АГЗС Arnat",
+      "address": "с. Мангистау, 12-й квартал, 57/12",
+      "lat": 43.695148,
+      "lon": 51.314031,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "28871573-c203-5f65-9f78-5eab496c961a",
+      "code": "AGZS-MUN-103",
+      "name": "АГЗС Eco Gaz",
+      "address": "с. Мангистау",
+      "lat": 43.664349,
+      "lon": 51.332774,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5128b6c6-3662-5917-8c57-70dcd552f430",
+      "code": "AGZS-MUN-104",
+      "name": "АГЗС IZNUR",
+      "address": "с. Мангистау, Производственная зона 2, 11/24",
+      "lat": 43.689465,
+      "lon": 51.318278,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d7151152-fb14-56e8-a4c6-c2c681df676c",
+      "code": "AGZS-MUN-105",
+      "name": "АГЗС Ozen Energy",
+      "address": "с. Мангистау, промышленная зона 5, 24/9",
+      "lat": 43.666958,
+      "lon": 51.314868,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "95788b25-65ab-5870-8ad4-d856aacd0a5c",
+      "code": "AGZS-MUN-106",
+      "name": "АГЗС Аружан",
+      "address": "Мунайлинский р-н, улица Жолыбай Шахшабасова, 80",
+      "lat": 43.837226,
+      "lon": 51.042522,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "3fde768c-3a69-5b6d-9cb3-a9f680f4b02b",
+      "code": "AGZS-MUN-107",
+      "name": "АГЗС Асылбақ",
+      "address": "Баскудук",
+      "lat": 43.672211,
+      "lon": 51.201013,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "7f959a99-a1ac-5ced-a39e-2beb86851a7a",
+      "code": "AGZS-MUN-108",
+      "name": "АГЗС Атбұлақ",
+      "address": "с. Мангистау, Производственная зона 2, 7",
+      "lat": 43.683456,
+      "lon": 51.313902,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f431b6a9-2a2a-5088-892c-4f95eb459cd3",
+      "code": "AGZS-MUN-109",
+      "name": "АГЗС Барыс",
+      "address": "с. Мангистау, улица Құрманғазы, 35/10",
+      "lat": 43.674938,
+      "lon": 51.31638,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "a8e64db3-2a31-5912-a324-47d207346fab",
+      "code": "AGZS-MUN-110",
+      "name": "АГЗС Батыр",
+      "address": "Кызылтобе, жилмассив Қызылтөбе-2, 11/11",
+      "lat": 43.658221,
+      "lon": 51.363756,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d0c44a58-ed0f-5b0a-a1ac-fda56581c68e",
+      "code": "AGZS-MUN-111",
+      "name": "АГЗС Даулет",
+      "address": "Кызылтобе, улица Уәлиханов, 8/9",
+      "lat": 43.69518,
+      "lon": 51.327596,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d5014207-21cc-5e38-bb34-08c23dcdbd72",
+      "code": "AGZS-MUN-112",
+      "name": "АГЗС ИП Маги",
+      "address": "Мунайлинский р-н, 6-й квартал, 390/2",
+      "lat": 43.864075,
+      "lon": 51.047582,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "83e965da-d2e1-506c-ab54-d57cbae61e6c",
+      "code": "AGZS-MUN-113",
+      "name": "АГЗС ИП Сейтім",
+      "address": "Мунайлинский р-н, 6-й квартал, 1002",
+      "lat": 43.840384,
+      "lon": 51.042812,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "c9a8b77f-171e-55ab-9581-f7a1b70dff82",
+      "code": "AGZS-MUN-114",
+      "name": "АГЗС Кызылтобе газ",
+      "address": "Кызылтобе",
+      "lat": 43.663294,
+      "lon": 51.337509,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "6c02eefc-daac-5844-b112-d94449217338",
+      "code": "AGZS-MUN-115",
+      "name": "АГЗС Кызылтобе, жилмассив Қызылтөбе-2, 1991/6",
+      "address": "Кызылтобе, жилмассив Қызылтөбе-2, 1991/6",
+      "lat": 43.662415,
+      "lon": 51.34106,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "a104385b-8000-5442-bb26-7dba10f8c67f",
+      "code": "AGZS-MUN-116",
+      "name": "АГЗС Кызылтобе, жилмассив Қызылтөбе-2, 2031/3",
+      "address": "Кызылтобе, жилмассив Қызылтөбе-2, 2031/3",
+      "lat": 43.659855,
+      "lon": 51.355097,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "ba97e7a4-7afc-5ef0-87c9-c84164c35c06",
+      "code": "AGZS-MUN-117",
+      "name": "АГЗС Кызылтобе, улица Бірлік, 14/6",
+      "address": "Кызылтобе, улица Бірлік, 14/6",
+      "lat": 43.678054,
+      "lon": 51.319386,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "e1f076c7-b811-50ba-a6f3-c8e09dddab57",
+      "code": "AGZS-MUN-118",
+      "name": "АГЗС Мунайлинский р-н",
+      "address": "Мунайлинский р-н",
+      "lat": 43.851882,
+      "lon": 51.045355,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "93b9ea7f-9aba-5a96-a7e3-c60aba83be0e",
+      "code": "AGZS-MUN-119",
+      "name": "АГЗС Мунайлинский р-н, 6-й квартал, 111/2",
+      "address": "Мунайлинский р-н, 6-й квартал, 111/2",
+      "lat": 43.843963,
+      "lon": 51.043873,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "cfd2877c-b6b1-59b7-85eb-885f2fa7ceec",
+      "code": "AGZS-MUN-120",
+      "name": "АГЗС Мунайлинский р-н, 6-й квартал, 923/3",
+      "address": "Мунайлинский р-н, 6-й квартал, 923/3",
+      "lat": 43.841615,
+      "lon": 51.043431,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "ca147b34-6b2f-5d0b-a670-45180ada848e",
+      "code": "AGZS-MUN-121",
+      "name": "АГЗС Мунайлинский р-н, улица Макаш Елубаева, 82/3",
+      "address": "Мунайлинский р-н, улица Макаш Елубаева, 82/3",
+      "lat": 43.833267,
+      "lon": 51.040271,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d0690858-0c30-58b6-b908-68335989f572",
+      "code": "AGZS-MUN-122",
+      "name": "АГЗС Ритм",
+      "address": "Кызылтобе, жилмассив Қызылтөбе-2, 1992/1",
+      "lat": 43.663493,
+      "lon": 51.336579,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "4af32708-6da3-52e1-99d1-fc7644103009",
+      "code": "AGZS-MUN-123",
+      "name": "АГЗС Таймас",
+      "address": "Мунайлинский р-н, 6-й квартал, 225/2",
+      "lat": 43.839583,
+      "lon": 51.042904,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "069bec9a-4308-5f73-b90e-ff19ccdfa592",
+      "code": "AGZS-MUN-124",
+      "name": "АГЗС Хазар",
+      "address": "с. Мангистау",
+      "lat": 43.65317,
+      "lon": 51.389306,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "989b19e9-0f8b-56b8-9bbd-ca5e67810625",
+      "code": "AGZS-MUN-125",
+      "name": "АГЗС Ырыс",
+      "address": "Кызылтобе",
+      "lat": 43.694883,
+      "lon": 51.322298,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "75bfea4a-519e-58cd-80a3-7731921d3363",
+      "code": "AGZS-MUN-126",
+      "name": "АГЗС с. Мангистау",
+      "address": "с. Мангистау",
+      "lat": 43.657859,
+      "lon": 51.365427,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d7df669e-33ad-58f7-9f43-44e3ab425a9e",
+      "code": "AGZS-MUN-127",
+      "name": "АГЗС с. Мангистау, 1-я промышленная зона, 17/1",
+      "address": "с. Мангистау, 1-я промышленная зона, 17/1",
+      "lat": 43.662804,
+      "lon": 51.3395,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "33a851ca-da9e-5585-b56a-c479d0c0b2cd",
+      "code": "AGZS-MUN-128",
+      "name": "АГЗС с. Мангистау, Производственная зона 2, 43/2",
+      "address": "с. Мангистау, Производственная зона 2, 43/2",
+      "lat": 43.682482,
+      "lon": 51.316413,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5b731a39-23dc-584c-8c5a-6dad13a539fc",
+      "code": "AGZS-MUN-129",
+      "name": "АГЗС с. Мангистау, промышленная зона 5, 5/2",
+      "address": "с. Мангистау, промышленная зона 5, 5/2",
+      "lat": 43.66709,
+      "lon": 51.31627,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "38607a34-bea6-52b2-8d1d-88a2306f7d48",
+      "code": "AGZS-MUN-130",
+      "name": "АГЗС с. Мангистау, улица Достық, 298/4",
+      "address": "с. Мангистау, улица Достық, 298/4",
+      "lat": 43.748014,
+      "lon": 51.307106,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f2c73acf-e440-5da3-9912-74019480cc04",
+      "code": "AGZS-TUP-101",
+      "name": "АГЗС 727",
+      "address": "Акшукур",
+      "lat": 43.795328,
+      "lon": 51.056153,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "73374690-3d20-57a7-8692-7d2d372dc21a",
+      "code": "AGZS-TUP-102",
+      "name": "АГЗС 777",
+      "address": "Форт-Шевченко, Промзона, 1/13",
+      "lat": 44.522773,
+      "lon": 50.261933,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "cb1e3774-3abd-526e-b558-fb3449c0462e",
+      "code": "AGZS-TUP-103",
+      "name": "АГЗС Aibi",
+      "address": "Акшукур, 3-й квартал, 4/1",
+      "lat": 43.768853,
+      "lon": 51.087591,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "6cb78ce7-4089-559f-93cc-7a0bef521087",
+      "code": "AGZS-TUP-104",
+      "name": "АГЗС Aida",
+      "address": "Акшукур",
+      "lat": 43.790632,
+      "lon": 51.060534,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "8858af22-bce7-5061-8137-f5e78192ebb5",
+      "code": "AGZS-TUP-105",
+      "name": "АГЗС Aqorpa",
+      "address": "Акшукур, улица Бегей, 14/1",
+      "lat": 43.755857,
+      "lon": 51.110522,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "81317abe-5cef-579f-9906-125780bde1b6",
+      "code": "AGZS-TUP-106",
+      "name": "АГЗС Eco Gaz",
+      "address": "Акшукур",
+      "lat": 43.773438,
+      "lon": 51.081705,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "146d345c-bf95-5321-9731-38c6de0d106d",
+      "code": "AGZS-TUP-107",
+      "name": "АГЗС Nurly Sat",
+      "address": "Акшукур, 5-й квартал, 11/11",
+      "lat": 43.804734,
+      "lon": 51.047744,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "12178bac-4b81-553b-8e76-8a943b4e76f3",
+      "code": "AGZS-TUP-108",
+      "name": "АГЗС TanaGas",
+      "address": "Акшукур, 3-й квартал, 356",
+      "lat": 43.765806,
+      "lon": 51.091036,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "4923806c-b90e-5441-80d4-837001b6c919",
+      "code": "AGZS-TUP-109",
+      "name": "АГЗС TanaGas",
+      "address": "Акшукур, улица Бегей, 14/3",
+      "lat": 43.756014,
+      "lon": 51.110201,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "60d8e7ee-75fc-5785-9583-1f609031b6bd",
+      "code": "AGZS-TUP-110",
+      "name": "АГЗС Акшукур, 5-й квартал, 1/10",
+      "address": "Акшукур, 5-й квартал, 1/10",
+      "lat": 43.818312,
+      "lon": 51.038677,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "4a061224-0b29-573b-92cd-d6036b78790a",
+      "code": "AGZS-TUP-111",
+      "name": "АГЗС Акшукур, Промзона, 161",
+      "address": "Акшукур, Промзона, 161",
+      "lat": 43.766232,
+      "lon": 51.092647,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "27607fbe-c10f-51f6-b99a-a9c7d5114fcd",
+      "code": "AGZS-TUP-112",
+      "name": "АГЗС Акшукур, Промзона, 7",
+      "address": "Акшукур, Промзона, 7",
+      "lat": 43.784261,
+      "lon": 51.069537,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "67b22600-79ec-54d5-9c66-eaec0afb43f5",
+      "code": "AGZS-TUP-113",
+      "name": "АГЗС Акшукур, улица Сарсенов, 23/1",
+      "address": "Акшукур, улица Сарсенов, 23/1",
+      "lat": 43.772986,
+      "lon": 51.082286,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "cfce80fc-6eb5-5967-bb6a-1794f7c00a41",
+      "code": "AGZS-TUP-114",
+      "name": "АГЗС Алихан",
+      "address": "Акшукур, улица Картбай Бекжанова, 2/2",
+      "lat": 43.787851,
+      "lon": 51.063446,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "9e1731fe-4360-55ce-9ab8-a9ad54e2e50c",
+      "code": "AGZS-TUP-115",
+      "name": "АГЗС Ақшұқұр",
+      "address": "Акшукур, Промзона, 219",
+      "lat": 43.751941,
+      "lon": 51.116967,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "37200848-5d22-51b7-8bde-d1ff318a67d3",
+      "code": "AGZS-TUP-116",
+      "name": "АГЗС Заправочные станции, ИП Маги",
+      "address": "Акшукур, Промзона, 161/1",
+      "lat": 43.765801,
+      "lon": 51.093169,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "850a6f7b-a521-5a51-88bd-9ca13d0d4dcb",
+      "code": "AGZS-TUP-117",
+      "name": "АГЗС ИП Маги",
+      "address": "Акшукур, улица Картбай Бекжанова, 9",
+      "lat": 43.79184,
+      "lon": 51.060585,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d795e7fb-b3c0-532b-8919-7721fba187c1",
+      "code": "AGZS-TUP-118",
+      "name": "АГЗС Ислам.К",
+      "address": "Акшукур, 5-й квартал, 1/2",
+      "lat": 43.811958,
+      "lon": 51.042846,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "fe4156f0-6565-5802-b908-326f66d52974",
+      "code": "AGZS-TUP-119",
+      "name": "АГЗС Тупкараганский р-н, Жынгылды, улица Айназар Ата, 65/1",
+      "address": "Тупкараганский р-н, Жынгылды, улица Айназар Ата, 65/1",
+      "lat": 44.205476,
+      "lon": 51.698036,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "afea3b42-c56a-5a34-8cf4-21c532016d97",
+      "code": "AGZS-AKT-101",
+      "name": "АГЗС Aibi",
+      "address": "Актау, 24-й микрорайон, 23/1",
+      "lat": 43.656979,
+      "lon": 51.173099,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "1f67c52e-a46d-5fa1-9c60-6c9ab77bd501",
+      "code": "AGZS-AKT-102",
+      "name": "АГЗС Aibi",
+      "address": "Актау, промышленная зона 3, 90/3",
+      "lat": 43.633961,
+      "lon": 51.229165,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "8cb32b0e-93e6-5d72-bd79-9a063bb8ca03",
+      "code": "AGZS-AKT-103",
+      "name": "АГЗС Aida",
+      "address": "Актау, промышленная зона 4, 19/16",
+      "lat": 43.669955,
+      "lon": 51.245672,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "bec12591-3275-59c1-ad29-7520db235b5b",
+      "code": "AGZS-AKT-104",
+      "name": "АГЗС Aida",
+      "address": "Актау, промышленная зона 5, 1/4",
+      "lat": 43.672447,
+      "lon": 51.240106,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "880d5d2e-cde5-56e2-87f9-c87d6dce2ec5",
+      "code": "AGZS-AKT-105",
+      "name": "АГЗС Caspian",
+      "address": "Актау, промышленная зона 6, 2/1",
+      "lat": 43.605393,
+      "lon": 51.298964,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "8bf248df-ab58-5ca1-adb2-11e15ce86bb0",
+      "code": "AGZS-AKT-106",
+      "name": "АГЗС Caspiy Gaz",
+      "address": "Актау, промышленная зона 3, 21/2",
+      "lat": 43.627389,
+      "lon": 51.196761,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "8f6b4c2a-08a0-5341-bf0b-42ff17e9d3a3",
+      "code": "AGZS-AKT-107",
+      "name": "АГЗС Dias",
+      "address": "Актау, промышленная зона 9, 19/2",
+      "lat": 43.686932,
+      "lon": 51.196126,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "cc5b7d7f-c4ea-5ebd-ae07-bb1fa389d513",
+      "code": "AGZS-AKT-108",
+      "name": "АГЗС Eco Gaz",
+      "address": "Актау",
+      "lat": 43.669335,
+      "lon": 51.254938,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d73aadd5-f971-54cc-9bac-ef3b9ac49e1e",
+      "code": "AGZS-AKT-109",
+      "name": "АГЗС Eco Gaz",
+      "address": "Актау, промышленная зона 8, 73/3",
+      "lat": 43.702206,
+      "lon": 51.177341,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "686af667-d9c3-5ccf-93d2-7696adb04a8b",
+      "code": "AGZS-AKT-110",
+      "name": "АГЗС En-1",
+      "address": "Актау, промышленная зона 4, 10/3",
+      "lat": 43.663975,
+      "lon": 51.238228,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f42933fc-1a94-500b-8ffb-9e861ecb925a",
+      "code": "AGZS-AKT-111",
+      "name": "АГЗС Jideli",
+      "address": "Актау",
+      "lat": 43.65809,
+      "lon": 51.180677,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "54f4f93e-aacb-5716-bb67-0981bd6a1714",
+      "code": "AGZS-AKT-112",
+      "name": "АГЗС Kosai",
+      "address": "Актау, промышленная зона 1, 9/12",
+      "lat": 43.690644,
+      "lon": 51.240848,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "c23f1a48-a9ce-5ba3-b0cf-812dc7778b23",
+      "code": "AGZS-AKT-113",
+      "name": "АГЗС MDM",
+      "address": "Актау, 8-й микрорайон, 18/3",
+      "lat": 43.646488,
+      "lon": 51.167952,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "cb37f27c-1124-5c5b-b779-2c88ed8a62fc",
+      "code": "AGZS-AKT-114",
+      "name": "АГЗС Oil Service",
+      "address": "Актау, промышленная зона 6, 2/2",
+      "lat": 43.683929,
+      "lon": 51.240103,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "0d752c89-b1d3-5970-8335-830b37bc98d9",
+      "code": "AGZS-AKT-115",
+      "name": "АГЗС Ozen Energy",
+      "address": "Актау, микрорайон 29А, 115/1",
+      "lat": 43.661141,
+      "lon": 51.183443,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "452b6a9d-258b-54c4-8b02-9da4b12db924",
+      "code": "AGZS-AKT-116",
+      "name": "АГЗС Qazaq oil",
+      "address": "Актау, промышленная зона 7, 19",
+      "lat": 43.618065,
+      "lon": 51.218837,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "fc2d647a-914e-5c23-961f-4cddfcabbf5b",
+      "code": "AGZS-AKT-117",
+      "name": "АГЗС TanaGas",
+      "address": "Актау",
+      "lat": 43.66615,
+      "lon": 51.17346,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "dbd98420-a356-59c2-8b60-d71e2cb41b33",
+      "code": "AGZS-AKT-118",
+      "name": "АГЗС TanaGas",
+      "address": "Актау, 24-й микрорайон, 77/5",
+      "lat": 43.655599,
+      "lon": 51.171655,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "eaad9028-baca-535b-b6af-82395dbe030e",
+      "code": "AGZS-AKT-119",
+      "name": "АГЗС TanaGas",
+      "address": "Актау, микрорайон 29А, 12/11",
+      "lat": 43.663557,
+      "lon": 51.18769,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "ca035ba9-45cc-5b2b-b541-f69e36b8d95a",
+      "code": "AGZS-AKT-120",
+      "name": "АГЗС TanaGas",
+      "address": "Актау, промышленная зона 4, 46/2",
+      "lat": 43.654588,
+      "lon": 51.238688,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "7051fea2-8416-59cf-9132-9bee9659d184",
+      "code": "AGZS-AKT-121",
+      "name": "АГЗС АДМ ГАЗ Авто",
+      "address": "Актау, промышленная зона 9, 45/3",
+      "lat": 43.697229,
+      "lon": 51.185233,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f5ff565b-1c03-510d-be8f-de896773e28c",
+      "code": "AGZS-AKT-122",
+      "name": "АГЗС Абу-Ата",
+      "address": "Актау, жилмассив Айрақты, 463/3а",
+      "lat": 43.684969,
+      "lon": 51.267719,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "db705421-d927-5a21-8b7e-ffb7324c4c29",
+      "code": "AGZS-AKT-123",
+      "name": "АГЗС Автогаз",
+      "address": "Актау, улица Промышленная зона 4, 17",
+      "lat": 43.702761,
+      "lon": 51.296087,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "979a08f5-11d7-5cf0-99da-5caf5ec328a0",
+      "code": "AGZS-AKT-124",
+      "name": "АГЗС Айкел",
+      "address": "Актау, 25-й микрорайон, 38/16",
+      "lat": 43.655606,
+      "lon": 51.1771,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "c59eb2cb-45f4-58d5-bdd6-76bc88b58117",
+      "code": "AGZS-AKT-125",
+      "name": "АГЗС Айсер",
+      "address": "Актау, жилмассив Шағала, 169/2",
+      "lat": 43.648383,
+      "lon": 51.21051,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "6f2a735f-1f76-5dfc-be04-17583f8cd86f",
+      "code": "AGZS-AKT-126",
+      "name": "АГЗС Актау",
+      "address": "Актау",
+      "lat": 43.695577,
+      "lon": 51.186798,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "9857284f-04c3-5403-a11f-d712473a59af",
+      "code": "AGZS-AKT-127",
+      "name": "АГЗС Актау, 23-й микрорайон, 38/11",
+      "address": "Актау, 23-й микрорайон, 38/11",
+      "lat": 43.653152,
+      "lon": 51.177288,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "95fbe79d-7218-5f45-a9d5-b1b8f201a10b",
+      "code": "AGZS-AKT-128",
+      "name": "АГЗС Актау, 25-й микрорайон, 12/11",
+      "address": "Актау, 25-й микрорайон, 12/11",
+      "lat": 43.658735,
+      "lon": 51.181543,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "70a68907-41f0-5716-b3da-5960aef3348d",
+      "code": "AGZS-AKT-129",
+      "name": "АГЗС Актау, 25-й микрорайон, 15",
+      "address": "Актау, 25-й микрорайон, 15",
+      "lat": 43.659449,
+      "lon": 51.184403,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "912c139f-e768-5cfc-a67b-9477f80e26e6",
+      "code": "AGZS-AKT-130",
+      "name": "АГЗС Актау, жилмассив Бесшоқы, 1252/3",
+      "address": "Актау, жилмассив Бесшоқы, 1252/3",
+      "lat": 43.706842,
+      "lon": 51.294004,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "2eac097e-771e-50c9-8d79-d9157b15c1ae",
+      "code": "AGZS-AKT-131",
+      "name": "АГЗС Актау, жилмассив Бесшоқы, 1252/4",
+      "address": "Актау, жилмассив Бесшоқы, 1252/4",
+      "lat": 43.706756,
+      "lon": 51.295139,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "36b8e2b7-a7ed-57c7-ae3f-69000a88a46d",
+      "code": "AGZS-AKT-132",
+      "name": "АГЗС Актау, посёлок Оймаша-3, 132/1",
+      "address": "Актау, посёлок Оймаша-3, 132/1",
+      "lat": 43.643751,
+      "lon": 51.208034,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "fa5a28e3-4d63-5f92-9bce-d1b4620977a3",
+      "code": "AGZS-AKT-133",
+      "name": "АГЗС Актау, промышленная зона 1, 106",
+      "address": "Актау, промышленная зона 1, 106",
+      "lat": 43.70092,
+      "lon": 51.251245,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "bcf40685-cc03-59a2-8b25-67525023b060",
+      "code": "AGZS-AKT-134",
+      "name": "АГЗС Актау, промышленная зона 2, 8/9",
+      "address": "Актау, промышленная зона 2, 8/9",
+      "lat": 43.715867,
+      "lon": 51.268032,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "18cd8486-bed0-58dc-837e-7dfdb814bae5",
+      "code": "AGZS-AKT-135",
+      "name": "АГЗС Актау, промышленная зона 2, 85",
+      "address": "Актау, промышленная зона 2, 85",
+      "lat": 43.682641,
+      "lon": 51.238175,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "6775cab4-ff87-544a-9ea2-355a7ec21a81",
+      "code": "AGZS-AKT-136",
+      "name": "АГЗС Актау, промышленная зона 5, 36/14",
+      "address": "Актау, промышленная зона 5, 36/14",
+      "lat": 43.669505,
+      "lon": 51.261524,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "37ed934e-1392-5593-a873-e144dee278a9",
+      "code": "AGZS-AKT-137",
+      "name": "АГЗС Актау, промышленная зона 5, 36/7",
+      "address": "Актау, промышленная зона 5, 36/7",
+      "lat": 43.669508,
+      "lon": 51.260748,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "1145992b-bdc0-5e23-b719-2d695bce210e",
+      "code": "AGZS-AKT-138",
+      "name": "АГЗС Актау, промышленная зона 5, 36/8",
+      "address": "Актау, промышленная зона 5, 36/8",
+      "lat": 43.669508,
+      "lon": 51.261105,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5d175f35-91a6-5c33-a8d6-56f87ce945b2",
+      "code": "AGZS-AKT-139",
+      "name": "АГЗС Актау, промышленная зона 6, 10/12",
+      "address": "Актау, промышленная зона 6, 10/12",
+      "lat": 43.686632,
+      "lon": 51.260964,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "58d0248b-d485-58a5-a64d-29ccc039a372",
+      "code": "AGZS-AKT-140",
+      "name": "АГЗС Актау, промышленная зона 6, 84/1",
+      "address": "Актау, промышленная зона 6, 84/1",
+      "lat": 43.688329,
+      "lon": 51.244573,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "09e85d47-2586-5f63-b3a4-b9153db36c24",
+      "code": "AGZS-AKT-141",
+      "name": "АГЗС Актау, промышленная зона 6, 9/2",
+      "address": "Актау, промышленная зона 6, 9/2",
+      "lat": 43.687863,
+      "lon": 51.243936,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5c7fd24c-3a88-50ef-b58b-b6bf93e9dfab",
+      "code": "AGZS-AKT-142",
+      "name": "АГЗС Актау, промышленная зона 8, 73/1",
+      "address": "Актау, промышленная зона 8, 73/1",
+      "lat": 43.702565,
+      "lon": 51.178637,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "68b0abda-c024-5853-b57b-8905f772541b",
+      "code": "AGZS-AKT-143",
+      "name": "АГЗС Али газозаправка",
+      "address": "Актау",
+      "lat": 43.637289,
+      "lon": 51.219094,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "74a9cef8-cb87-5204-a110-d662ea10d932",
+      "code": "AGZS-AKT-144",
+      "name": "АГЗС Алшынбай",
+      "address": "Актау, промышленная зона 9, 29/6",
+      "lat": 43.687803,
+      "lon": 51.195496,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "21ec741e-997b-5a86-9dc8-4221a5ba06a6",
+      "code": "AGZS-AKT-145",
+      "name": "АГЗС Асар",
+      "address": "Актау",
+      "lat": 43.688762,
+      "lon": 51.242019,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "209100fb-7eb0-5352-9eb8-fd66b8c9281f",
+      "code": "AGZS-AKT-146",
+      "name": "АГЗС Атбұлақ",
+      "address": "Актау, микрорайон 29А, 128",
+      "lat": 43.665445,
+      "lon": 51.190162,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "613eb134-0d68-5286-a112-fda8fce55afe",
+      "code": "AGZS-AKT-147",
+      "name": "АГЗС Аяулым",
+      "address": "Актау, промышленная зона 4, 77",
+      "lat": 43.672372,
+      "lon": 51.226697,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "c3a42cf6-2458-5c35-95cb-e879d311f4c2",
+      "code": "AGZS-AKT-148",
+      "name": "АГЗС Бақжан",
+      "address": "Актау, промышленная зона 9, 29/5",
+      "lat": 43.687952,
+      "lon": 51.195587,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "340200df-b6f2-56f9-87c5-e073f9cf8878",
+      "code": "AGZS-AKT-149",
+      "name": "АГЗС Еркин",
+      "address": "Актау, промышленная зона 2, 61/4",
+      "lat": 43.683476,
+      "lon": 51.238715,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "2cf56839-b15f-5d2b-ac6b-6f1c247daeaf",
+      "code": "AGZS-AKT-150",
+      "name": "АГЗС Жеменей",
+      "address": "Актау, промышленная зона 6, 9/15",
+      "lat": 43.687441,
+      "lon": 51.252232,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "9a7f4ebd-60f9-5f6e-b741-e12a14f92d81",
+      "code": "AGZS-AKT-151",
+      "name": "АГЗС Жолды",
+      "address": "Актау, промышленная зона 4, 19/11",
+      "lat": 43.671752,
+      "lon": 51.239797,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "3f1c3848-30dd-504d-922d-984270a1f1a4",
+      "code": "AGZS-AKT-152",
+      "name": "АГЗС ИП Боханова",
+      "address": "Актау, микрорайон 29А, 122/2",
+      "lat": 43.663352,
+      "lon": 51.186447,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "16d4533f-c7da-552c-b28b-c4d23addd6ac",
+      "code": "AGZS-AKT-153",
+      "name": "АГЗС Кайсар",
+      "address": "Актау, 16-й микрорайон, 24/2",
+      "lat": 43.670783,
+      "lon": 51.15674,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "1615967c-bdc8-5e0e-8911-a1a1c223b3a3",
+      "code": "AGZS-AKT-154",
+      "name": "АГЗС Медет",
+      "address": "Актау, промышленная зона 1, 9/11",
+      "lat": 43.69136,
+      "lon": 51.225835,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "0c4e8f89-18ba-5060-8f18-559927d96535",
+      "code": "AGZS-AKT-155",
+      "name": "АГЗС Мирал",
+      "address": "Актау, микрорайон 29А, 5/2",
+      "lat": 43.664779,
+      "lon": 51.174187,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "94b4e79e-810a-5b9b-b848-fa4ee4466f68",
+      "code": "AGZS-AKT-156",
+      "name": "АГЗС Мухит",
+      "address": "Актау, промышленная зона 6, 83/1",
+      "lat": 43.637945,
+      "lon": 51.240059,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "792ae052-3a1f-5123-8187-859194fe5569",
+      "code": "AGZS-AKT-157",
+      "name": "АГЗС Навитех",
+      "address": "Актау, промышленная зона 8, 15/6",
+      "lat": 43.69069,
+      "lon": 51.186604,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "84a06c9c-b9ba-5042-8d27-93e9887b4271",
+      "code": "AGZS-AKT-158",
+      "name": "АГЗС Ритм",
+      "address": "Актау",
+      "lat": 43.687469,
+      "lon": 51.246162,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "094f3227-73d5-5bc4-86f2-dc34fc6b4539",
+      "code": "AGZS-AKT-159",
+      "name": "АГЗС Узен Газ",
+      "address": "Актау, посёлок Оймаша-1, 11/11",
+      "lat": 43.646013,
+      "lon": 51.189082,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "b70019c6-532f-5d8c-acb1-5c5f779656cb",
+      "code": "AGZS-AKT-160",
+      "name": "АГЗС Шыгыс",
+      "address": "Актау",
+      "lat": 43.677133,
+      "lon": 51.194459,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "fd74f1d4-0f0b-5203-b7e0-b8e71fdabbb4",
+      "code": "AGZS-AKT-161",
+      "name": "АГЗС Шынар",
+      "address": "Актау, промышленная зона 9, 2",
+      "lat": 43.680442,
+      "lon": 51.195253,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "60ea52a9-3daf-5b5b-8d69-97186d3fd25a",
+      "code": "AGZS-AKT-162",
+      "name": "АГЗС Эко Газ",
+      "address": "Актау, жилмассив Бесшоқы, 1252/9",
+      "lat": 43.699246,
+      "lon": 51.296221,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "848713ab-4cc2-5b1f-a4ca-8aaf0645ef4a",
+      "code": "AGZS-AKT-163",
+      "name": "АГЗС Қуаныш",
+      "address": "Актау",
+      "lat": 43.672264,
+      "lon": 51.239044,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "c2421923-e8ea-54f3-b64d-fc8607a3b556",
+      "code": "AGZS-AKT-164",
+      "name": "АГЗС Әсел",
+      "address": "Актау, промышленная зона 9, 26/1",
+      "lat": 43.688942,
+      "lon": 51.194665,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "7f76d20a-fd27-53ce-8e99-3b1edfc59909",
+      "code": "AGZS-ZHO-101",
+      "name": "АГЗС Aibi",
+      "address": "Жанаозен, улица Сарбопеева, 1",
+      "lat": 43.342082,
+      "lon": 52.843345,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "ca79736f-6d64-5c39-b934-a47ef6b959e2",
+      "code": "AGZS-ZHO-102",
+      "name": "АГЗС Joldas",
+      "address": "Жанаозен, Промышленная зона 3, 33/6",
+      "lat": 43.330227,
+      "lon": 52.888191,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "4f829440-c191-5bb0-adba-dc6ae278ea35",
+      "code": "AGZS-ZHO-103",
+      "name": "АГЗС Kaspi",
+      "address": "Жанаозен, трасса-Жанаозен, 2/10",
+      "lat": 43.381579,
+      "lon": 52.525668,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "be46ce5f-b46b-5939-b3dc-b11466b4f5c2",
+      "code": "AGZS-ZHO-104",
+      "name": "АГЗС LPG trade",
+      "address": "Жанаозен, трасса-Жанаозен, 1/4",
+      "lat": 43.351676,
+      "lon": 52.811954,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "0b032804-91db-5e82-b7ae-a197804db668",
+      "code": "AGZS-ZHO-105",
+      "name": "АГЗС Qabyl",
+      "address": "Жанаозен",
+      "lat": 43.306326,
+      "lon": 52.839798,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "2a8573bd-45b8-5873-94b1-a85127927693",
+      "code": "AGZS-ZHO-106",
+      "name": "АГЗС Qabyl",
+      "address": "Жанаозен · 2",
+      "lat": 43.324762,
+      "lon": 52.886774,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "9ef49c62-4cdc-525a-9862-133f2e0d8b5e",
+      "code": "AGZS-ZHO-107",
+      "name": "АГЗС TanaGas",
+      "address": "Жанаозен, улица Нурмаганбетов, 1/13",
+      "lat": 43.353597,
+      "lon": 52.833746,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d4ab1b51-a9a3-53f2-8611-586453dbd7e0",
+      "code": "AGZS-ZHO-108",
+      "name": "АГЗС West Gas",
+      "address": "Жанаозен, микрорайон Шугыла, 10/6",
+      "lat": 43.350478,
+      "lon": 52.873355,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "8c81132c-7278-58f9-8dc6-ddebd9ae0aff",
+      "code": "AGZS-ZHO-109",
+      "name": "АГЗС WestGaz",
+      "address": "Жанаозен, трасса-Жанаозен, 1/6",
+      "lat": 43.35221,
+      "lon": 52.815669,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "6ee3ca0b-20be-5fac-9a97-114157396f28",
+      "code": "AGZS-ZHO-110",
+      "name": "АГЗС Абду",
+      "address": "Жанаозен",
+      "lat": 43.35741,
+      "lon": 52.852936,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5193fbff-8c16-5079-8536-5d7832408e12",
+      "code": "AGZS-ZHO-111",
+      "name": "АГЗС Абдулла",
+      "address": "Жанаозен",
+      "lat": 43.436237,
+      "lon": 53.018455,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "7478f257-834e-516f-8787-286fceae3f98",
+      "code": "AGZS-ZHO-112",
+      "name": "АГЗС Ақжол",
+      "address": "Жанаозен, трасса-Жанаозен, 1/9",
+      "lat": 43.354296,
+      "lon": 52.825291,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "2179a0cf-87f4-5600-b998-baa614320afe",
+      "code": "AGZS-ZHO-113",
+      "name": "АГЗС Бірлік",
+      "address": "Жанаозен",
+      "lat": 43.354095,
+      "lon": 52.894033,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "0716f062-c1fa-5496-b417-b53e37c019ca",
+      "code": "AGZS-ZHO-114",
+      "name": "АГЗС Дархан",
+      "address": "Жанаозен, Промышленная зона 3, 27д",
+      "lat": 43.324233,
+      "lon": 52.885606,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "14ad512a-ba5c-5ed0-b9f3-70a3c15bfdfe",
+      "code": "AGZS-ZHO-115",
+      "name": "АГЗС Ерсiн",
+      "address": "Жанаозен, трасса-Жанаозен, 1/2",
+      "lat": 43.351397,
+      "lon": 52.808959,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "deaccb97-25e8-5cf1-a92a-a6e6bd7053cf",
+      "code": "AGZS-ZHO-116",
+      "name": "АГЗС Жанаозен, Промзона, 20",
+      "address": "Жанаозен, Промзона, 20",
+      "lat": 43.323876,
+      "lon": 52.874198,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "42d20d19-eaf5-5863-8b4a-9f34666b707f",
+      "code": "AGZS-ZHO-117",
+      "name": "АГЗС Жанаозен, Промзона, 21",
+      "address": "Жанаозен, Промзона, 21",
+      "lat": 43.323211,
+      "lon": 52.874068,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "dca2ad6d-980e-58c4-bc57-5a0bef259187",
+      "code": "AGZS-ZHO-118",
+      "name": "АГЗС Жанаозен, Промзона, 26/2",
+      "address": "Жанаозен, Промзона, 26/2",
+      "lat": 43.31923,
+      "lon": 52.872809,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "7bc222ad-2c5b-5f0e-829b-b7dafd660712",
+      "code": "AGZS-ZHO-119",
+      "name": "АГЗС Жанаозен, Промышленная зона 3, 10/1",
+      "address": "Жанаозен, Промышленная зона 3, 10/1",
+      "lat": 43.328777,
+      "lon": 52.891228,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "78c22bd0-5f58-58ee-aa43-af181dc66ce1",
+      "code": "AGZS-ZHO-120",
+      "name": "АГЗС Жанаозен, Промышленная зона 3, 33/5",
+      "address": "Жанаозен, Промышленная зона 3, 33/5",
+      "lat": 43.329772,
+      "lon": 52.888933,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "b916aede-2713-566a-806f-e1d36548d601",
+      "code": "AGZS-ZHO-121",
+      "name": "АГЗС Жанаозен, Промышленная зона 3, 60Б",
+      "address": "Жанаозен, Промышленная зона 3, 60Б",
+      "lat": 43.324621,
+      "lon": 52.882603,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "386d7b8d-33cb-5889-a8c2-59cd3c0baabb",
+      "code": "AGZS-ZHO-122",
+      "name": "АГЗС Жанаозен, проспект Насипкали Марабаев, 2/1",
+      "address": "Жанаозен, проспект Насипкали Марабаев, 2/1",
+      "lat": 43.348416,
+      "lon": 52.835069,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "3293bc8a-a060-58fd-a72a-218b00f429f5",
+      "code": "AGZS-ZHO-123",
+      "name": "АГЗС Жанаозен, трасса-Жанаозен, 1/3",
+      "address": "Жанаозен, трасса-Жанаозен, 1/3",
+      "lat": 43.351523,
+      "lon": 52.809636,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "04b61845-ea8a-596e-a353-1eb89a278acd",
+      "code": "AGZS-ZHO-124",
+      "name": "АГЗС Жанаозен, трасса-Жанаозен, 5/9",
+      "address": "Жанаозен, трасса-Жанаозен, 5/9",
+      "lat": 43.357614,
+      "lon": 52.870244,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "211f6057-f7ef-57c9-b132-737a00790f47",
+      "code": "AGZS-ZHO-125",
+      "name": "АГЗС Жанаозен, трасса-Жанаозен, 9/7",
+      "address": "Жанаозен, трасса-Жанаозен, 9/7",
+      "lat": 43.35808,
+      "lon": 52.864765,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "60f0a759-c3f2-5df0-8cf1-870d71c774a8",
+      "code": "AGZS-ZHO-126",
+      "name": "АГЗС Жанаозен, улица Жынгылды, 1/1",
+      "address": "Жанаозен, улица Жынгылды, 1/1",
+      "lat": 43.324258,
+      "lon": 52.906832,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f0d013d1-09e7-5429-886e-073a065b95ce",
+      "code": "AGZS-ZHO-127",
+      "name": "АГЗС Жанаозен, улица Казахстан, 28а",
+      "address": "Жанаозен, улица Казахстан, 28а",
+      "lat": 43.32065,
+      "lon": 52.869098,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "654c2cbe-33c6-51c7-b37c-8f8d7edbbe24",
+      "code": "AGZS-ZHO-128",
+      "name": "АГЗС Жанаозен, улица Тилендиев, 3/6",
+      "address": "Жанаозен, улица Тилендиев, 3/6",
+      "lat": 43.320648,
+      "lon": 52.873124,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "aa4e662e-78a9-53da-b8f1-b3f10cfa0d11",
+      "code": "AGZS-ZHO-129",
+      "name": "АГЗС Кәусар",
+      "address": "Жанаозен",
+      "lat": 43.325003,
+      "lon": 52.885858,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "4c0adafc-f233-5b14-8610-500a6a9c0972",
+      "code": "AGZS-ZHO-130",
+      "name": "АГЗС Нур",
+      "address": "Жанаозен",
+      "lat": 43.320832,
+      "lon": 52.884415,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "f4540f30-c7be-5b04-89a5-8358a4b72547",
+      "code": "AGZS-ZHO-131",
+      "name": "АГЗС Нур",
+      "address": "Жанаозен, улица Тилендиев, 3/2",
+      "lat": 43.321226,
+      "lon": 52.873388,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "d01b27dd-e28d-51e6-8524-8e4be5b578cd",
+      "code": "AGZS-ZHO-132",
+      "name": "АГЗС Сауытбек",
+      "address": "Жанаозен",
+      "lat": 43.436424,
+      "lon": 53.018939,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "4639ce20-b546-531e-993f-cde87a66822f",
+      "code": "AGZS-ZHO-133",
+      "name": "АГЗС Сәуле",
+      "address": "Жанаозен, трасса-Жанаозен, 2/1",
+      "lat": 43.354273,
+      "lon": 52.825825,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "6beb5ca4-0c5f-5707-aa72-33183fff274f",
+      "code": "AGZS-ZHO-134",
+      "name": "АГЗС Тенге",
+      "address": "Жанаозен, Промзона, 26",
+      "lat": 43.318531,
+      "lon": 52.872973,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "5fa62855-eb69-5d32-b9df-7fb1725b1298",
+      "code": "AGZS-ZHO-135",
+      "name": "АГЗС Узакбай",
+      "address": "Жанаозен",
+      "lat": 43.324788,
+      "lon": 52.886527,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "dc361a34-1fd9-55bf-9c19-3cda9a5cb4c2",
+      "code": "AGZS-ZHO-136",
+      "name": "АГЗС Ясина",
+      "address": "Жанаозен",
+      "lat": 43.320832,
+      "lon": 52.884415,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "127cbff7-2689-5392-9330-55252ec4debb",
+      "code": "AGZS-ZHO-137",
+      "name": "АГЗС Өркен",
+      "address": "Жанаозен",
+      "lat": 43.342704,
+      "lon": 52.84315,
+      "columns_mode": "none",
+      "columns_count": 2
+    },
+    {
+      "id": "c661d121-6482-53c5-a585-40881f5ba970",
+      "code": "AGZS-ZHO-138",
+      "name": "АГЗС Өркен",
+      "address": "Жанаозен, проспект Насипкали Марабаев, 1/10",
+      "lat": 43.321124,
+      "lon": 52.841921,
+      "columns_mode": "none",
+      "columns_count": 2
+    }
+  ]
+}

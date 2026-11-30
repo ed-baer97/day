@@ -30,12 +30,21 @@ def _default_columns_mode(code: str, name: str) -> str:
 
 
 def _stations() -> list[StationCard]:
-    rows = [
-        ("a1111111-1111-1111-1111-111111111101", "AGZS-AKT-12", "АГЗС Актау · 12 мкр", "Актау, 12 микрорайон", 43.6479, 51.2480, "virtual", 2),
-    ]
+    from app.services.station_seed import iter_seed_stations
+
     return [
-        StationCard(UUID(sid), code, name, address, lat, lon, True, columns_mode, columns_count)
-        for sid, code, name, address, lat, lon, columns_mode, columns_count in rows
+        StationCard(
+            row.id,
+            row.code,
+            row.name,
+            row.address,
+            row.lat,
+            row.lon,
+            True,
+            row.columns_mode,
+            row.columns_count,
+        )
+        for row in iter_seed_stations()
     ]
 
 

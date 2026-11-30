@@ -17,10 +17,13 @@ def _clean_catalog():
 
 
 def test_stations_start_from_the_map_list():
+    from app.services.station_seed import seed_codes
+
     listed = client.get("/api/v1/stations")
     assert listed.status_code == 200
     codes = {row["code"] for row in listed.json()}
-    assert codes == {"AGZS-AKT-12"}
+    assert codes == seed_codes()
+    assert "AGZS-AKT-12" in codes
 
 
 def test_create_and_edit_station():

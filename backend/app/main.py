@@ -28,7 +28,7 @@ from app.routers import (
     trucks,
 )
 from app.schemas.common import HealthOut
-from app.services.boot import import_state_if_empty, restore_memory_state, run_migrations
+from app.services.boot import ensure_seed_stations, import_state_if_empty, restore_memory_state, run_migrations
 from app.services.shelly_link import shelly_poller
 
 
@@ -44,6 +44,7 @@ async def lifespan(_app: FastAPI):
         if settings.use_postgres:
             run_migrations()
             import_state_if_empty()
+            ensure_seed_stations()
         else:
             restore_memory_state()
         shelly_poller.start()

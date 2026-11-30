@@ -58,8 +58,6 @@ def import_state_if_empty() -> None:
     settings = get_settings()
     if not settings.use_postgres:
         return
-    from uuid import UUID
-
     from sqlalchemy import select
 
     from app.database import SessionLocal
@@ -87,19 +85,40 @@ def import_state_if_empty() -> None:
         postgres_account.import_memory_snapshot(data)
         return
 
+    added = ensure_seed_stations()
+    logger.info("созданы стартовые АГЗС Мангистауской области: %d", added)
+
+
+def ensure_seed_stations() -> int:
+    """Добавляет в Postgres АГЗС из справочника, которых ещё нет. Существующие не трогает."""
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models.station import Station
+    from app.services.station_seed import iter_seed_stations
+
+    added = 0
     with SessionLocal() as db:
-        db.add(
-            Station(
-                id=UUID("a1111111-1111-1111-1111-111111111101"),
-                code="AGZS-AKT-12",
-                name="АГЗС Актау · 12 мкр",
-                address="Актау, 12 микрорайон",
-                lat=43.6479,
-                lon=51.2480,
-                is_active=True,
-                columns_mode="virtual",
-                columns_count=2,
+        existing_codes = set(db.scalars(select(Station.code)).all())
+        existing_ids = set(db.scalars(select(Station.id)).all())
+        for row in iter_seed_stations():
+            if row.code in existing_codes or row.id in existing_ids:
+                continue
+            db.add(
+                Station(
+                    id=row.id,
+                    code=row.code,
+                    name=row.name,
+                    address=row.address,
+                    lat=row.lat,
+                    lon=row.lon,
+                    is_active=True,
+                    columns_mode=row.columns_mode,
+                    columns_count=row.columns_count,
+                )
             )
-        )
-        db.commit()
-    logger.info("создана стартовая АГЗС Актау · 12 мкр")
+            added += 1
+        if added:
+            db.commit()
+            logger.info("в базу добавлены АГЗС: %d", added)
+    return added
