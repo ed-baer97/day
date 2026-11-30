@@ -236,6 +236,9 @@ select {
 .app-side {
   display: none;
 }
+.app-side .admin-subnav {
+  display: none;
+}
 .dash-section-tools {
   display: flex;
   justify-content: flex-end;
@@ -442,5 +445,21 @@ select {
   .app.menu-open .page.dash-page,
   body:has(.admin-shell.menu-open) .page.dash-page {
     overflow: hidden;
+  }
+  .app-side .admin-subnav {
+    display: contents;
+  }
+  .app-side .admin-subnav .kicker {
+    margin: 14px 10px 4px;
+  }
+  .app-side button.screen-admin.active {
+    background: transparent;
+    color: var(--ink);
+  }
+  .app-side button.screen-admin.active small {
+    color: var(--muted);
+  }
+  .admin-shell.admin-tabs-external > .admin-nav {
+    display: none;
   }
 }

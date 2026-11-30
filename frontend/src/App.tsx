@@ -304,6 +304,10 @@ export default function App() {
           onOpenAdminRoot={() => {
             go({ screen: "admin", adminTab: "stations", adminStationId: null, adminTruckId: null });
           }}
+          adminTab={route.adminTab}
+          onOpenAdminTab={(tab) =>
+            go({ screen: "admin", adminTab: tab, adminStationId: null, adminTruckId: null })
+          }
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
         />

@@ -19,7 +19,6 @@ import { ADMIN_SECTIONS, type AdminTab, type EnrichedStation } from "../pages/ad
 import { freeVolumeLiters, POLL_MS, safeRefillLiters } from "../policy";
 import type { DiscrepancyEvent } from "../types";
 import { useToast } from "./Toast";
-import { DrawerClose, MenuButton, useDrawer } from "../layout/menu";
 
 function scrollAdminTop() {
   document.querySelector(".page.dash-page")?.scrollTo({ top: 0 });
@@ -69,7 +68,6 @@ export default function AdminPage({
   const [owners, setOwners] = useState<OwnerAccount[]>([]);
   const [edgeFleet, setEdgeFleet] = useState<EdgeFleetSummary | null>(null);
   const [edgeLoading, setEdgeLoading] = useState(false);
-  const [menuOpen, setMenuOpen] = useDrawer();
 
   const refreshOverview = useCallback(async () => {
     if (!admin) return;
@@ -321,16 +319,9 @@ export default function AdminPage({
 
   return (
     <div className="dash admin">
-      <div className={menuOpen ? "admin-shell menu-open" : "admin-shell"}>
-        <MenuButton pressed={menuOpen} onClick={() => setMenuOpen((open) => !open)} />
-        {menuOpen ? (
-          <button type="button" className="drawer-backdrop" aria-label="Закрыть меню" onClick={() => setMenuOpen(false)} />
-        ) : null}
-        <nav className="admin-nav drawer-nav" aria-label="Разделы администратора" onClick={() => setMenuOpen(false)}>
-          <div className="drawer-head">
-            <p className="kicker">Разделы админки</p>
-            <DrawerClose onClick={() => setMenuOpen(false)} />
-          </div>
+      <div className="admin-shell admin-tabs-external">
+        <nav className="admin-nav" aria-label="Разделы администратора">
+          <p className="kicker">Разделы админки</p>
           {ADMIN_SECTIONS.map((item) => {
             const count =
               item.id === "stations"

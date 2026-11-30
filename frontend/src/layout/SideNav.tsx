@@ -1,5 +1,6 @@
 import { screenFor } from "../access";
-import type { AppScreen } from "../route";
+import { ADMIN_SECTIONS } from "../pages/admin/types";
+import type { AdminRouteTab, AppScreen } from "../route";
 import type { AdminSession } from "../session";
 import { DrawerClose } from "./menu";
 import { cabinetSections, stationCabinetTabs, type DashSection, type StationTab } from "./sections";
@@ -16,6 +17,8 @@ export default function SideNav({
   onOpenStationTab,
   onSelectPage,
   onOpenAdminRoot,
+  adminTab,
+  onOpenAdminTab,
   open,
   onClose,
 }: {
@@ -30,6 +33,8 @@ export default function SideNav({
   onOpenStationTab: (tab: StationTab) => void;
   onSelectPage: (page: AppScreen) => void;
   onOpenAdminRoot: () => void;
+  adminTab: AdminRouteTab;
+  onOpenAdminTab: (tab: AdminRouteTab) => void;
   open: boolean;
   onClose: () => void;
 }) {
@@ -105,13 +110,32 @@ export default function SideNav({
         {canAdmin ? (
           <button
             type="button"
-            className={screen === "admin" ? "active" : ""}
-            aria-current={screen === "admin" ? "page" : undefined}
+            className={screen === "admin" ? "active screen-admin" : "screen-admin"}
             onClick={onOpenAdminRoot}
           >
             <span className="admin-nav-label">Администратор</span>
             <small>Станции, доступ и сверка</small>
           </button>
+        ) : null}
+        {canAdmin ? (
+          <div className="admin-subnav">
+            <p className="kicker">Админка</p>
+            {ADMIN_SECTIONS.map((item) => {
+              const active = screen === "admin" && adminTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={active ? "active" : ""}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => onOpenAdminTab(item.id)}
+                >
+                  <span className="admin-nav-label">{item.label}</span>
+                  <small>{item.note}</small>
+                </button>
+              );
+            })}
+          </div>
         ) : null}
       </nav>
     </aside>
