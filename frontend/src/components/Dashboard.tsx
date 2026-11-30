@@ -15,10 +15,9 @@ import {
 import { chartOf } from "../sensorDay";
 import { BarChart, LineChart } from "./Charts";
 import PeriodSwitch from "./PeriodSwitch";
-import StationCashiersCard from "./StationCashiersCard";
 import StationDetailPage from "./StationDetailPage";
 import StationListRow from "./StationListRow";
-import { cabinetSections, type DashSection } from "../layout/sections";
+import { cabinetSections, type DashSection, type StationTab } from "../layout/sections";
 
 type StatusFilter = "all" | "low" | "offline" | "no_sensor" | "ok";
 type SortBy = "attention" | "fill_asc" | "liters_desc" | "change_desc" | "name_asc";
@@ -33,6 +32,8 @@ export default function Dashboard({
   onOpenAdminStation,
   onOpenMapStation,
   onOpenAdminReconcile,
+  stationTab,
+  onStationTab,
 }: {
   stationId: string | null;
   section: DashSection;
@@ -41,16 +42,41 @@ export default function Dashboard({
   onOpenAdminStation?: (id: string) => void;
   onOpenMapStation?: (id: string) => void;
   onOpenAdminReconcile?: () => void;
+  stationTab: StationTab;
+  onStationTab: (tab: StationTab) => void;
 }) {
+  const { session } = useAuth();
+  const owner = isOwner(session);
+  const catalog = useCatalog();
+  const showFleet = !owner || catalog.stations.length > 1;
+  const soleStation = owner && catalog.ready && catalog.stations.length === 1;
+
+  if (owner && !catalog.ready) {
+    return (
+      <div className="dash">
+        <p className="dash-muted">Загрузка кабинета…</p>
+      </div>
+    );
+  }
+  if (soleStation && !stationId) {
+    return (
+      <div className="dash">
+        <p className="dash-muted">Открываем заправку…</p>
+      </div>
+    );
+  }
   if (stationId) {
     return (
       <StationDetailPage
         stationId={stationId}
-        onBack={() => onOpenStation(null)}
-        onSelectStation={(id) => onOpenStation(id)}
+        onBack={showFleet ? () => onOpenStation(null) : undefined}
+        onSelectStation={showFleet ? (id) => onOpenStation(id) : undefined}
         onOpenAdmin={onOpenAdminStation}
         onOpenMap={onOpenMapStation}
         onOpenAdminReconcile={onOpenAdminReconcile}
+        tab={soleStation ? stationTab : undefined}
+        onTab={soleStation ? onStationTab : undefined}
+        sectionNavExternal={soleStation}
       />
     );
   }
@@ -290,7 +316,7 @@ function Overview({
     if (showFleet) onSection("stations");
   }
 
-  const sections = cabinetSections(owner, showFleet);
+  const sections = cabinetSections(showFleet);
   const active = sections.some((item) => item.id === section) ? section : "summary";
 
   return (
@@ -324,18 +350,7 @@ function Overview({
               : `Контроль сети АГЗС по датчикам (${totals.all})`}
           </h2>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          {owner && !showFleet && stations[0] ? (
-            <button
-              type="button"
-              className="btn secondary small"
-              onClick={() => onOpenStation(stations[0].id)}
-            >
-              Карточка заправки
-            </button>
-          ) : null}
-          <PeriodSwitch />
-        </div>
+        <PeriodSwitch />
       </header>
 
       <div className="dash-kpis">
@@ -734,15 +749,6 @@ function Overview({
       </section>
       ) : null}
 
-      {active === "cashiers" ? (
-        <div style={{ marginTop: 18 }}>
-          <StationCashiersCard
-            stations={stations}
-            canManage
-            onOpenStation={onOpenStation}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }

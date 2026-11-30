@@ -45,8 +45,9 @@ import PeriodSwitch from "./PeriodSwitch";
 import ShiftReportView from "./ShiftReportView";
 import StationCashiersCard from "./StationCashiersCard";
 import { useToast } from "./Toast";
+import type { StationTab } from "../layout/sections";
 
-type DetailTab = "overview" | "pumps" | "tanks" | "history" | "staff";
+type DetailTab = StationTab;
 
 export default function StationDetailPage({
   stationId,
@@ -55,13 +56,19 @@ export default function StationDetailPage({
   onOpenAdmin,
   onOpenMap,
   onOpenAdminReconcile,
+  tab: tabProp,
+  onTab,
+  sectionNavExternal = false,
 }: {
   stationId: string;
-  onBack: () => void;
+  onBack?: () => void;
   onSelectStation?: (id: string) => void;
   onOpenAdmin?: (id: string) => void;
   onOpenMap?: (id: string) => void;
   onOpenAdminReconcile?: () => void;
+  tab?: DetailTab;
+  onTab?: (tab: DetailTab) => void;
+  sectionNavExternal?: boolean;
 }) {
   const { session } = useAuth();
   const toast = useToast();
@@ -72,7 +79,9 @@ export default function StationDetailPage({
   const { byCode } = usePublicLevels();
   const { range, historyLoading } = useViewPeriod();
   const day = useSensorDay([stationId]);
-  const [tab, setTab] = useState<DetailTab>("overview");
+  const [localTab, setLocalTab] = useState<DetailTab>("overview");
+  const tab = tabProp ?? localTab;
+  const setTab = onTab ?? setLocalTab;
 
   const [devices, setDevices] = useState<TankDevice[]>([]);
   const [tankStates, setTankStates] = useState<Record<string, TankIngestState>>({});
@@ -177,9 +186,11 @@ export default function StationDetailPage({
   if (!station) {
     return (
       <div className="dash">
-        <button type="button" className="btn secondary small" onClick={onBack}>
-          ← Все АГЗС
-        </button>
+        {onBack ? (
+          <button type="button" className="btn secondary small" onClick={onBack}>
+            ← Все АГЗС
+          </button>
+        ) : null}
         <p className="empty">АГЗС не найдена</p>
       </div>
     );
@@ -224,11 +235,11 @@ export default function StationDetailPage({
     <div className="dash">
       <div className="st-detail-nav">
         <div className="st-detail-nav-main">
-          {owner && stations.length < 2 ? null : (
+          {onBack && !(owner && stations.length < 2) ? (
             <button type="button" className="btn secondary small" onClick={onBack}>
               {owner ? "← Мои АГЗС" : "← Все АГЗС"}
             </button>
-          )}
+          ) : null}
           {onSelectStation && stations.length > 1 ? (
             <div className="st-Detail-switcher">
               <button
@@ -375,7 +386,7 @@ export default function StationDetailPage({
         </div>
       </div>
 
-      <div className="admin-shell">
+      <div className={sectionNavExternal ? "admin-shell station-tabs-external" : "admin-shell"}>
         <nav className="admin-nav" aria-label="Разделы заправки">
           <p className="kicker">Заправка</p>
           <button

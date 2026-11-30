@@ -1,26 +1,30 @@
 import { screenFor } from "../access";
 import type { AppScreen } from "../route";
 import type { AdminSession } from "../session";
-import { cabinetSections, type DashSection } from "./sections";
+import { cabinetSections, stationCabinetTabs, type DashSection, type StationTab } from "./sections";
 
 export default function SideNav({
   session,
   screen,
-  owner,
   showFleet,
   dashSection,
   stationOpen,
+  soleStation,
+  stationTab,
   onOpenSection,
+  onOpenStationTab,
   onSelectPage,
   onOpenAdminRoot,
 }: {
   session: AdminSession;
   screen: AppScreen;
-  owner: boolean;
   showFleet: boolean;
   dashSection: DashSection;
   stationOpen: boolean;
+  soleStation: boolean;
+  stationTab: StationTab;
   onOpenSection: (section: DashSection) => void;
+  onOpenStationTab: (tab: StationTab) => void;
   onSelectPage: (page: AppScreen) => void;
   onOpenAdminRoot: () => void;
 }) {
@@ -28,14 +32,31 @@ export default function SideNav({
   const canSupply = screenFor(session, "supply") === "supply";
   const canAdmin = screenFor(session, "admin") === "admin";
   const canCabinet = screenFor(session, "dashboard") === "dashboard";
-  const sections = canCabinet ? cabinetSections(owner, showFleet) : [];
+  const stationHome = canCabinet && soleStation;
+  const sections = canCabinet && !stationHome ? cabinetSections(showFleet) : [];
+  const stationTabs = stationHome ? stationCabinetTabs() : [];
   const currentSection = stationOpen ? (showFleet ? "stations" : "summary") : dashSection;
-  if (sections.length === 0 && !canMap && !canSupply && !canAdmin) return null;
+  if (sections.length === 0 && stationTabs.length === 0 && !canMap && !canSupply && !canAdmin) return null;
 
   return (
     <aside className="app-side">
       <nav className="admin-nav" aria-label="Разделы">
         <p className="kicker">Разделы</p>
+        {stationTabs.map((item) => {
+          const active = screen === "dashboard" && stationTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={active ? "active" : ""}
+              aria-current={active ? "page" : undefined}
+              onClick={() => onOpenStationTab(item.id)}
+            >
+              <span className="admin-nav-label">{item.label}</span>
+              <small>{item.note}</small>
+            </button>
+          );
+        })}
         {sections.map((item) => {
           const active = screen === "dashboard" && currentSection === item.id;
           return (

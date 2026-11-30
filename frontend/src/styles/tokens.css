@@ -268,4 +268,10 @@ select {
   .dash-section-nav.admin-nav {
     display: none;
   }
+  .app:has(.app-side) .admin-shell.station-tabs-external {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app:has(.app-side) .admin-shell.station-tabs-external > .admin-nav {
+    display: none;
+  }
 }

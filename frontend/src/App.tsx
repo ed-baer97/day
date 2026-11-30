@@ -9,7 +9,7 @@ import Dashboard from "./components/Dashboard";
 import Landing from "./components/Landing";
 import Topbar, { type NetworkStats } from "./layout/Topbar";
 import SideNav from "./layout/SideNav";
-import type { DashSection } from "./layout/sections";
+import type { DashSection, StationTab } from "./layout/sections";
 import { isLowFill, usePublicLevels } from "./liveLevels";
 import MapScreen, { type MapSelection } from "./pages/MapScreen";
 import SupplyPage from "./pages/SupplyPage";
@@ -194,16 +194,34 @@ export default function App() {
   }, [stations, catalog.trucks]);
 
   const [dashSection, setDashSection] = useState<DashSection>("summary");
+  const [stationTab, setStationTab] = useState<StationTab>("overview");
   const owner = caps.owner;
   const showFleet = !owner || stations.length > 1;
+  const soleStationId = owner && catalog.ready && stations.length === 1 ? stations[0].id : null;
+
+  useEffect(() => {
+    if (!soleStationId || screen !== "dashboard") return;
+    if (dashStationId === soleStationId) return;
+    go({ screen: "dashboard", dashStationId: soleStationId }, "replace");
+  }, [soleStationId, screen, dashStationId, go]);
 
   function openDashSection(section: DashSection) {
     setDashSection(section);
     go({ screen: "dashboard", dashStationId: null });
   }
 
+  function openStationTab(tab: StationTab) {
+    setStationTab(tab);
+    if (soleStationId) go({ screen: "dashboard", dashStationId: soleStationId });
+  }
+
   function goHomeDashboard() {
     setDashSection("summary");
+    setStationTab("overview");
+    if (soleStationId) {
+      go({ screen: "dashboard", dashStationId: soleStationId });
+      return;
+    }
     go(emptyRoute(caps.homeScreen));
   }
 
@@ -246,11 +264,13 @@ export default function App() {
         <SideNav
           session={session}
           screen={screen}
-          owner={owner}
           showFleet={showFleet}
           dashSection={dashSection}
           stationOpen={dashStationId != null}
+          soleStation={soleStationId != null}
+          stationTab={stationTab}
           onOpenSection={openDashSection}
+          onOpenStationTab={openStationTab}
           onSelectPage={setPage}
           onOpenAdminRoot={() => {
             go({ screen: "admin", adminTab: "stations", adminStationId: null, adminTruckId: null });
@@ -347,6 +367,8 @@ export default function App() {
             section={dashSection}
             onSection={openDashSection}
             onOpenStation={setDashStationId}
+            stationTab={stationTab}
+            onStationTab={openStationTab}
             onOpenAdminStation={caps.admin ? openAdminStation : undefined}
             onOpenMapStation={canOpenMap ? openStationOnMap : undefined}
             onOpenAdminReconcile={
