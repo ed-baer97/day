@@ -69,7 +69,6 @@ export default function Dashboard({
     return (
       <StationDetailPage
         stationId={stationId}
-        onBack={showFleet ? () => onOpenStation(null) : undefined}
         onSelectStation={showFleet ? (id) => onOpenStation(id) : undefined}
         onOpenAdmin={onOpenAdminStation}
         onOpenMap={onOpenMapStation}

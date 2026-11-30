@@ -52,7 +52,6 @@ type DetailTab = StationTab;
 
 export default function StationDetailPage({
   stationId,
-  onBack,
   onSelectStation,
   onOpenAdmin,
   onOpenMap,
@@ -62,7 +61,6 @@ export default function StationDetailPage({
   sectionNavExternal = false,
 }: {
   stationId: string;
-  onBack?: () => void;
   onSelectStation?: (id: string) => void;
   onOpenAdmin?: (id: string) => void;
   onOpenMap?: (id: string) => void;
@@ -187,11 +185,6 @@ export default function StationDetailPage({
   if (!station) {
     return (
       <div className="dash">
-        {onBack ? (
-          <button type="button" className="btn secondary small" onClick={onBack}>
-            ← Все АГЗС
-          </button>
-        ) : null}
         <p className="empty">АГЗС не найдена</p>
       </div>
     );
@@ -310,13 +303,8 @@ export default function StationDetailPage({
         </nav>
       )}
       <div className="st-detail-nav">
+        {onSelectStation && stations.length > 1 ? (
         <div className="st-detail-nav-main">
-          {onBack && !(owner && stations.length < 2) ? (
-            <button type="button" className="btn secondary small" onClick={onBack}>
-              {owner ? "← Мои АГЗС" : "← Все АГЗС"}
-            </button>
-          ) : null}
-          {onSelectStation && stations.length > 1 ? (
             <div className="st-Detail-switcher">
               <button
                 type="button"
@@ -356,8 +344,8 @@ export default function StationDetailPage({
                 ›
               </button>
             </div>
-          ) : null}
         </div>
+        ) : null}
         <div className="st-detail-actions">
           <PeriodSwitch />
           {onOpenMap ? (
