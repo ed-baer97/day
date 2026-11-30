@@ -41,6 +41,8 @@
   --ok: var(--sea);
   --warn: var(--dust);
   --danger: var(--coral);
+  --btn-danger: #e23b3b;
+  --btn-danger-fg: #fff;
 }
 
 html[data-theme="light"] {
@@ -80,6 +82,8 @@ html[data-theme="light"] {
   --ok: var(--sea);
   --warn: var(--dust);
   --danger: var(--coral);
+  --btn-danger: #c45a42;
+  --btn-danger-fg: #fff;
 }
 
 * {

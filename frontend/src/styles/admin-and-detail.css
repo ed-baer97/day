@@ -786,8 +786,8 @@
   max-width: 440px;
 }
 .btn.btn-danger {
-  background: var(--coral);
-  color: #fff;
+  background: var(--btn-danger);
+  color: var(--btn-danger-fg);
 }
 .link-inline {
   border: 0;
@@ -960,11 +960,12 @@
 }
 
 .btn.danger {
-  background: var(--coral);
-  color: #fff;
+  background: var(--btn-danger);
+  color: var(--btn-danger-fg);
   border-color: transparent;
 }
-.btn.danger:hover {
+.btn.danger:hover,
+.btn.btn-danger:hover {
   filter: brightness(0.92);
 }
 
