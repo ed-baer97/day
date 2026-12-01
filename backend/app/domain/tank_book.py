@@ -29,6 +29,8 @@ from app.domain.balance import (
 from app.domain.calibration import (
     LevelCalibration,
     level_volts_changed,
+    percent_to_liters,
+    remainder_fill_percent,
     round_percent,
     volts_to_percent,
 )
@@ -288,7 +290,7 @@ def apply_calibration_update(target: Any, calibration: LevelCalibration) -> None
     last_volts = getattr(target, "last_volts", None)
     if last_volts is not None:
         percent = round_percent(volts_to_percent(float(last_volts), calibration))
-        liters = percent / 100 * calibration.capacity_liters
+        liters = percent_to_liters(percent, calibration)
         target.actual_remainder_liters = liters
         _adopt_opening(target, liters)
     recompute_tank_book(target, capacity_liters=calibration.capacity_liters)
@@ -332,7 +334,7 @@ def apply_level_reading(
         and not level_volts_changed(target.last_volts, body.volts)
     ):
         percent = round_percent(volts_to_percent(target.last_volts, calibration))
-        liters = percent / 100 * calibration.capacity_liters
+        liters = percent_to_liters(percent, calibration)
         target.actual_remainder_liters = liters
         target.last_measured_at = heard_at
         target.level_logged_at = heard_at
@@ -347,17 +349,14 @@ def apply_level_reading(
         if body.volts is not None:
             target.last_volts = body.volts
         liters = body.actual_remainder_liters
-        fill = (
-            None
-            if effective_capacity <= 0
-            else float(round_percent(liters / effective_capacity * 100))
-        )
+        heel = 0.0 if calibration is None else calibration.heel_liters
+        fill = remainder_fill_percent(liters, effective_capacity, heel)
     else:
         if calibration is None or body.volts is None:
             raise CalibrationRequired(CALIBRATION_REQUIRED)
         percent = round_percent(volts_to_percent(body.volts, calibration))
         target.last_volts = body.volts
-        liters = percent / 100 * calibration.capacity_liters
+        liters = percent_to_liters(percent, calibration)
         fill = float(percent)
 
     target.actual_remainder_liters = liters

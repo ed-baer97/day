@@ -552,7 +552,9 @@ export default function StationDetailPage({
                       const pct = gaugePercent(
                         pubTank?.fill_percent ??
                           (rem != null && dev.capacity_liters > 0
-                            ? (rem / dev.capacity_liters) * 100
+                            ? ((rem - (pubTank?.heel_liters ?? 0)) /
+                                (dev.capacity_liters - (pubTank?.heel_liters ?? 0))) *
+                              100
                             : null),
                       );
                       const free =

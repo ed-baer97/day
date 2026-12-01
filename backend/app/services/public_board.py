@@ -42,8 +42,13 @@ def list_public_stations() -> list[PublicStationOut]:
             PublicTankOut(
                 code=tank.code,
                 capacity_liters=tank.capacity_liters,
+                heel_liters=tank.heel_liters,
                 remainder_liters=tank.actual_remainder_liters,
-                fill_percent=remainder_fill_percent(tank.actual_remainder_liters, tank.capacity_liters),
+                fill_percent=remainder_fill_percent(
+                    tank.actual_remainder_liters,
+                    tank.capacity_liters,
+                    tank.heel_liters,
+                ),
                 measured_at=tank.last_measured_at,
                 online=sensor_online(tank.last_measured_at, now=now),
             )

@@ -533,7 +533,11 @@ def _snapshot_station_tanks(station_id: UUID) -> tuple[list[ShiftTankSnapshot], 
             code=tank.code,
             capacity_liters=tank.capacity_liters,
             remainder_liters=tank.actual_remainder_liters,
-            fill_percent=remainder_fill_percent(tank.actual_remainder_liters, tank.capacity_liters),
+            fill_percent=remainder_fill_percent(
+                tank.actual_remainder_liters,
+                tank.capacity_liters,
+                tank.heel_liters,
+            ),
             measured_at=tank.last_measured_at,
         )
         for tank in tanks

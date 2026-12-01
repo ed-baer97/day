@@ -124,6 +124,7 @@ def list_station_tanks_out(station_id: UUID) -> list[TankOut]:
                     tank_id=device.tank_id,
                     code=device.code,
                     capacity_liters=device.capacity_liters,
+                    heel_liters=device.heel_liters,
                     actual_remainder_liters=None if book is None else book.actual_remainder_liters,
                     calculated_remainder_liters=None if book is None else book.calculated_remainder_liters,
                     last_measured_at=None if book is None else book.last_measured_at,
@@ -213,6 +214,7 @@ def update_tank_device(
                     low_percent=current.low_percent,
                     high_volts=current.high_volts,
                     high_percent=current.high_percent,
+                    heel_liters=current.heel_liters,
                 )
     persist()
     return device
@@ -288,12 +290,14 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
         if capacity is None:
             raise ValidationError("укажите объём резервуара на карточке")
         book = _book(station_id, tank_id)
+        previous_heel = 0.0 if book.calibration is None else book.calibration.heel_liters
         book.calibration = LevelCalibration(
             capacity_liters=capacity,
             low_volts=body.low_volts,
             low_percent=body.low_percent,
             high_volts=body.high_volts,
             high_percent=body.high_percent,
+            heel_liters=device.heel_liters if device is not None else previous_heel,
         )
         apply_calibration_update(book, book.calibration)
     persist()

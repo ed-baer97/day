@@ -22,6 +22,20 @@ CAL = LevelCalibration(
 )
 
 
+def test_heel_stays_under_the_float_and_zero_percent_is_not_empty():
+    """21 т при 0,54 кг/л — 38 889 л, из них 6 000 л ниже нуля поплавка."""
+
+    full = 21_000 / 0.54
+    tank = LevelCalibration(full, 2.57, 50, 3.44, 72.95, heel_liters=6_000)
+    assert volts_to_liters(0.07, tank) == pytest.approx(6_000)
+    assert volts_to_percent(0.07, tank) == pytest.approx(0)
+    assert volts_to_liters(3.44, tank) == pytest.approx(6_000 + 0.7295 * (full - 6_000))
+    from app.services.calibration import remainder_fill_percent
+
+    assert remainder_fill_percent(6_000, full, 6_000) == pytest.approx(0)
+    assert remainder_fill_percent(full, full, 6_000) == pytest.approx(100)
+
+
 def test_midpoint_is_half_tank():
     assert volts_to_percent(2.5, CAL) == pytest.approx(50)
     assert volts_to_liters(2.5, CAL) == pytest.approx(5_000)

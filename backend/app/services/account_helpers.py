@@ -179,6 +179,7 @@ def build_tank_out(
     actual_remainder_liters: float | None,
     calculated_remainder_liters: float | None,
     last_measured_at: datetime | None,
+    heel_liters: float = 0.0,
     has_electronic_sensor: bool = True,
     level_source: str = "electronic",
 ) -> TankOut:
@@ -187,6 +188,7 @@ def build_tank_out(
         id=tank_id,
         code=code,
         capacity_liters=capacity_liters,
+        heel_liters=heel_liters,
         has_electronic_sensor=has_electronic_sensor,
         actual_remainder_liters=actual_remainder_liters,
         calculated_remainder_liters=calc,
@@ -249,6 +251,7 @@ def calibration_to_dict(calibration: LevelCalibration | None) -> dict[str, float
         "low_percent": calibration.low_percent,
         "high_volts": calibration.high_volts,
         "high_percent": calibration.high_percent,
+        "heel_liters": calibration.heel_liters,
     }
 
 
@@ -275,6 +278,7 @@ def calibration_from_dict(
         low_percent=float(raw_cal["low_percent"]),
         high_volts=float(raw_cal["high_volts"]),
         high_percent=float(raw_cal["high_percent"]),
+        heel_liters=float(raw_cal.get("heel_liters") or 0.0),
     )
 
 

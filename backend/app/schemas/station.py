@@ -12,6 +12,7 @@ class TankOut(BaseModel):
     id: UUID
     code: str
     capacity_liters: float
+    heel_liters: float = 0.0
     has_electronic_sensor: bool
     actual_remainder_liters: float | None
     calculated_remainder_liters: float | None
@@ -154,6 +155,7 @@ class AdminTankOverviewOut(BaseModel):
     id: UUID
     code: str
     capacity_liters: float
+    heel_liters: float = 0.0
     ingest_token: str
     actual_remainder_liters: float | None = None
     calculated_remainder_liters: float | None = None

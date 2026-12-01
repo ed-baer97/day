@@ -63,6 +63,7 @@ class Tank(Base):
     )
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     capacity_liters: Mapped[float] = mapped_column(Float, nullable=False)
+    heel_liters: Mapped[float] = mapped_column(Float, nullable=False, default=0.0, server_default="0")
     has_electronic_sensor: Mapped[bool] = mapped_column(Boolean, default=False)
     actual_remainder_liters: Mapped[float | None] = mapped_column(Float)
     calculated_remainder_liters: Mapped[float | None] = mapped_column(Float)

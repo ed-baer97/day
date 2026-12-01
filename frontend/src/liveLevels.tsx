@@ -37,7 +37,15 @@ export function summarizeLevel(station: PublicStation): LiveLevel {
   const remainder = known.length
     ? known.reduce((sum, tank) => sum + (tank.remainder_liters ?? 0), 0)
     : null;
-  const rawFill = remainder != null && capacity > 0 ? (remainder / capacity) * 100 : null;
+  const rawFill =
+    known.length > 0 && capacity > 0
+      ? known.reduce((sum, tank) => {
+          const part =
+            tank.fill_percent ??
+            ((tank.remainder_liters ?? 0) / (tank.capacity_liters || 1)) * 100;
+          return sum + part * (tank.capacity_liters || 0);
+        }, 0) / capacity
+      : null;
   const fill = gaugePercent(rawFill);
   const measuredAt =
     tanks

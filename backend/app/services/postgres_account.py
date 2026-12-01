@@ -129,6 +129,7 @@ def _device(row: Tank) -> TankDevice:
         code=row.code,
         capacity_liters=row.capacity_liters,
         token=row.ingest_token or "",
+        heel_liters=float(row.heel_liters or 0.0),
     )
 
 
@@ -137,6 +138,7 @@ def _tank_out(row: Tank) -> TankOut:
         tank_id=row.id,
         code=row.code,
         capacity_liters=row.capacity_liters,
+        heel_liters=float(row.heel_liters or 0.0),
         actual_remainder_liters=row.actual_remainder_liters,
         calculated_remainder_liters=row.calculated_remainder_liters,
         last_measured_at=row.last_measured_at,
@@ -152,6 +154,7 @@ def _calibration(row: Tank) -> LevelCalibration | None:
         low_percent=float(row.cal_low_percent),
         high_volts=float(row.cal_high_volts),
         high_percent=float(row.cal_high_percent),
+        heel_liters=float(row.heel_liters or 0.0),
     )
 
 
@@ -1881,6 +1884,7 @@ def import_memory_snapshot(data: dict) -> None:
                 cal_low_percent=None if cal is None else cal.low_percent,  # type: ignore[union-attr]
                 cal_high_volts=None if cal is None else cal.high_volts,  # type: ignore[union-attr]
                 cal_high_percent=None if cal is None else cal.high_percent,  # type: ignore[union-attr]
+                heel_liters=0.0 if cal is None else cal.heel_liters,
             )
             recompute_tank_book(tank_row)
             db.add(tank_row)
