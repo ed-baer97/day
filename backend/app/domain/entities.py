@@ -47,7 +47,6 @@ class TankDevice:
     code: str
     capacity_liters: float
     token: str
-    heel_liters: float = 0.0
 
 
 @dataclass

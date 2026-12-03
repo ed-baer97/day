@@ -30,7 +30,6 @@ from app.domain.calibration import (
     LevelCalibration,
     level_volts_changed,
     percent_to_liters,
-    remainder_fill_percent,
     round_percent,
     volts_to_percent,
 )
@@ -349,8 +348,11 @@ def apply_level_reading(
         if body.volts is not None:
             target.last_volts = body.volts
         liters = body.actual_remainder_liters
-        heel = 0.0 if calibration is None else calibration.heel_liters
-        fill = remainder_fill_percent(liters, effective_capacity, heel)
+        fill = (
+            None
+            if effective_capacity <= 0
+            else float(round_percent(liters / effective_capacity * 100))
+        )
     else:
         if calibration is None or body.volts is None:
             raise CalibrationRequired(CALIBRATION_REQUIRED)

@@ -31,8 +31,6 @@ class LevelCalibration:
     low_percent: float
     high_volts: float
     high_percent: float
-    # Литры ниже нуля поплавка. Входят в capacity_liters, на процент циферблата не влияют.
-    heel_liters: float = 0.0
 
 
 def round_volts(volts: float) -> float:
@@ -48,31 +46,18 @@ def round_percent(percent: float) -> float:
     return float(Decimal(str(percent)).quantize(quantum, rounding=ROUND_HALF_UP))
 
 
-def _heel_span(capacity: float, heel_liters: float) -> tuple[float, float]:
-    heel = min(max(heel_liters, 0.0), capacity)
-    return heel, capacity - heel
-
-
-def remainder_fill_percent(
-    remainder: float | None,
-    capacity: float,
-    heel_liters: float = 0.0,
-) -> float | None:
-    """Процент циферблата: ноль поплавка остаётся 0 %, даже если под ним есть остаток."""
+def remainder_fill_percent(remainder: float | None, capacity: float) -> float | None:
+    """Процент витрины тем же округлением, что и журнал."""
 
     if remainder is None or capacity <= 0:
         return None
-    heel, span = _heel_span(capacity, heel_liters)
-    if span <= 0:
-        return 0.0
-    return float(round_percent((remainder - heel) / span * 100))
+    return float(round_percent(remainder / capacity * 100))
 
 
 def percent_to_liters(percent: float, calibration: LevelCalibration) -> float:
-    """Литры = остаток под нулём + процент видимой части шкалы."""
+    """Литры = процент циферблата от полной ёмкости. Ёмкость уже в литрах."""
 
-    heel, span = _heel_span(calibration.capacity_liters, calibration.heel_liters)
-    return heel + percent / 100 * span
+    return percent / 100 * calibration.capacity_liters
 
 
 def _millivolts(volts: float) -> int:

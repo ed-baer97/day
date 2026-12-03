@@ -165,7 +165,6 @@ export default function CashierPage() {
         code: tank.code,
         capacity,
         remainder,
-        rawFill,
         fill,
         free,
         measuredAt: pubTank?.measured_at ?? st?.last_measured_at ?? tank.last_measured_at ?? null,
@@ -181,11 +180,7 @@ export default function CashierPage() {
     const remainder = known.length
       ? known.reduce((sum, item) => sum + (item.remainder ?? 0), 0)
       : null;
-    const withFill = tankCards.filter((item) => item.rawFill != null);
-    const rawFill =
-      withFill.length > 0 && capacity > 0
-        ? withFill.reduce((sum, item) => sum + (item.rawFill ?? 0) * item.capacity, 0) / capacity
-        : null;
+    const rawFill = remainder != null && capacity > 0 ? (remainder / capacity) * 100 : null;
     const fill = gaugePercent(rawFill);
     const free = freeVolumeLiters(capacity, remainder);
     const shiftDelta =

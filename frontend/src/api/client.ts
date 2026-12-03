@@ -42,7 +42,6 @@ export interface StationLevelSeries {
 export interface PublicTank {
   code: string;
   capacity_liters: number;
-  heel_liters?: number;
   remainder_liters: number | null;
   fill_percent: number | null;
   measured_at: string | null;
