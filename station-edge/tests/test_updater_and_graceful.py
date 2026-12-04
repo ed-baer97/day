@@ -938,7 +938,7 @@ def test_updater_blocks_foreign_artifact_origin_redirects_and_writes_restart_mar
     """Запрет чужого origin в artifact_url/редиректах, обработка published=False и запись restart_marker."""
     import io
     import pytest
-    from agzs_edge.updater import download_release_artifact, resolve_safe_artifact_url
+    from agzs_edge.updater import resolve_safe_artifact_url
 
     # Чужой host и открытый http отклоняются
     with pytest.raises(ValueError, match="чужой хост"):
@@ -1162,6 +1162,68 @@ def test_write_update_state_refreshes_updated_at_and_never_touches_serial_port(t
     assert not hasattr(EdgeUpdater, "_send_buttons_param")
     res = updater.run_update(restart_cmd="systemctl restart station-edge.service")
     assert res.status == "updated"
+
+
+def test_updater_fail_closed_when_db_unreadable_and_cleans_stale_marker(tmp_path: Path) -> None:
+    db_path = tmp_path / "edge.db"
+    db_path.write_bytes(b"corrupted-or-unreadable")
+
+    class _BrokenDb:
+        def __init__(self, path: Path) -> None:
+            self.db_path = path
+
+        def outbox_pending_count(self) -> int:
+            return 0
+
+        def is_station_idle_for_update(self, *, min_quiet_sec: float = 0.0) -> tuple[bool, str]:
+            raise RuntimeError("permission denied on -shm")
+
+    marker = tmp_path / "restart_required"
+    marker.write_text("stale\n", encoding="utf-8")
+    settings = EdgeSettings(
+        db_path=db_path,
+        releases_dir=tmp_path / "releases",
+        vps_base_url="https://vps.example.com",
+        require_release_signature=False,
+        update_idle_quiet_sec=0.0,
+    )
+    wheel_v2 = b"wheel-v2-failclosed"
+    sha_v2 = hashlib.sha256(wheel_v2).hexdigest()
+    updater = EdgeUpdater(
+        settings,
+        db=_BrokenDb(db_path),  # type: ignore[arg-type]
+        current_version="0.1.0",
+        manifest_fetcher=lambda *a, **kw: ReleaseManifest(
+            version="0.2.0",
+            artifact_url="https://vps.example.com/releases/agzs_edge-0.2.0.whl",
+            sha256=sha_v2,
+        ),
+        artifact_downloader=lambda _u, d, **kw: (d.parent.mkdir(parents=True, exist_ok=True), d.write_bytes(wheel_v2), d)[2],
+        installer_fn=lambda _p: None,
+        self_test_fn=lambda: True,
+        heartbeat_fn=lambda *a, **kw: True,
+        sleep_fn=lambda _s: None,
+        restart_marker_path=marker,
+    )
+    res = updater.run_update(wait_idle_sec=0.0)
+    assert res.status == "deferred_busy"
+    assert not marker.exists()
+
+    # Небезопасная версия с path traversal отклоняется
+    bad_ver_updater = EdgeUpdater(
+        settings,
+        db=_BrokenDb(db_path),  # type: ignore[arg-type]
+        current_version="0.1.0",
+        manifest_fetcher=lambda *a, **kw: ReleaseManifest(
+            version="9.9.9/../../evil",
+            artifact_url="https://vps.example.com/releases/evil.whl",
+            sha256=sha_v2,
+        ),
+        heartbeat_fn=lambda *a, **kw: True,
+        restart_marker_path=marker,
+    )
+    bad_res = bad_ver_updater.run_update(wait_idle_sec=0.0)
+    assert bad_res.status == "failed"
 
 
 

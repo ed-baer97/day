@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { isOwner } from "../access";
 import { useAuth } from "../auth";
 import { useCatalog } from "../catalog";
-import { dateTime, liters, REGIONS, shortStationName, stationRegion } from "../format";
+import { dateTime, liters, percentLabel, REGIONS, shortStationName, stationRegion } from "../format";
 import {
   gaugePercent,
   isLowFill,
@@ -633,7 +633,7 @@ function Overview({
                     </span>
                   </div>
                   <strong className={`st-grid-pct${isLowFill(row.fill) ? " text-danger" : ""}`}>
-                    {row.fill == null ? "—" : `${row.fill}%`}
+                    {percentLabel(row.fill)}
                   </strong>
                 </div>
                 <div className="fill-bar" style={{ margin: "10px 0 6px" }}>

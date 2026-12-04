@@ -91,9 +91,9 @@ def send_buttons_param_to_pumps(
             continue
         if reset_after and param_code == "0.16":
             reset_req = build_reset_command(address, checksum_mode=checksum_mode)
-            reset_after = link.send_command(address, reset_req)
-            if reset_after.error_message:
-                errors.append((address, reset_after.error_message))
+            reset_res = link.send_command(address, reset_req)
+            if reset_res.error_message:
+                errors.append((address, reset_res.error_message))
                 continue
         succeeded.append(address)
     return succeeded, errors

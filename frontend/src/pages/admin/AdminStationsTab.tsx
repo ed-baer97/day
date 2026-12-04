@@ -425,8 +425,7 @@ export default function AdminStationsTab({
                       {stationEnriched.actual == null ? "—" : liters(stationEnriched.actual)}
                     </strong>
                     <em>
-                      из {liters(stationEnriched.cap)} (
-                      {stationEnriched.fill == null ? "—" : `${stationEnriched.fill}%`})
+                      из {liters(stationEnriched.cap)} ({percentLabel(stationEnriched.fill)})
                     </em>
                   </div>
                   <div className="dash-kpi">

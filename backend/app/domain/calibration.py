@@ -105,8 +105,11 @@ def volts_to_percent(volts: float, calibration: LevelCalibration) -> float:
         return DIAL_MAX_PERCENT
     if percent >= FINE_PERCENT_UNTIL:
         return percent
-    # Прямая уже доходит до 1 % не позже 0,70 В — низ шкалы не подменяем.
-    if _volts_at_percent(FINE_PERCENT_UNTIL, calibration) <= SENSOR_ONE_PERCENT_VOLTS:
+    positive_slope = (calibration.high_volts - calibration.low_volts) * (
+        calibration.high_percent - calibration.low_percent
+    ) > 0
+    # Прямая уже доходит до 1 % не позже 0,70 В или склон обратный — низ шкалы не подменяем.
+    if not positive_slope or _volts_at_percent(FINE_PERCENT_UNTIL, calibration) <= SENSOR_ONE_PERCENT_VOLTS:
         if percent < DIAL_MIN_PERCENT:
             return DIAL_MIN_PERCENT
         return percent

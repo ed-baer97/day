@@ -152,7 +152,9 @@ def disconnect_shelly(station_id: UUID, tank_id: UUID) -> None:
 
 def remove_shelly_for_tank(tank_id: UUID) -> None:
     with _lock:
-        _links.pop(tank_id, None)
+        removed = _links.pop(tank_id, None) is not None
+    if removed:
+        persist()
 
 
 def poll_one(tank_id: UUID) -> None:

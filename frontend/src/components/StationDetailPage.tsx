@@ -776,38 +776,39 @@ export default function StationDetailPage({
             <LevelChangesToday stationId={station.id} />
           </section>
 
-          <section className="dash-card">
-            <div className="card-head-inline">
-              <h3>События сверки и инциденты ({discrepancyEvents.length})</h3>
-              {onOpenAdminReconcile ? (
-                <button
-                  type="button"
-                  className="btn secondary small"
-                  onClick={onOpenAdminReconcile}
-                >
-                  Сверка и закрытие в админке →
-                </button>
-              ) : null}
-            </div>
-            {discrepancyEvents.length === 0 ? (
-              <p className="dash-muted">
-                Расхождений книжного баланса по данной АГЗС не зафиксировано.
-              </p>
-            ) : (
-              <div className="dash-table-wrap">
-                <table className="dash-table">
-                  <thead>
-                    <tr>
-                      <th>Время</th>
-                      <th>Источник / Тип</th>
-                      <th>Уровень важности</th>
-                      <th>Описание события</th>
-                      <th>Статус</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {discrepancyEvents.map((ev) => (
-                      <tr key={ev.id}>
+          {canManage ? (
+            <section className="dash-card">
+              <div className="card-head-inline">
+                <h3>События сверки и инциденты ({discrepancyEvents.length})</h3>
+                {onOpenAdminReconcile ? (
+                  <button
+                    type="button"
+                    className="btn secondary small"
+                    onClick={onOpenAdminReconcile}
+                  >
+                    Сверка и закрытие в админке →
+                  </button>
+                ) : null}
+              </div>
+              {discrepancyEvents.length === 0 ? (
+                <p className="dash-muted">
+                  Расхождений книжного баланса по данной АГЗС не зафиксировано.
+                </p>
+              ) : (
+                <div className="dash-table-wrap">
+                  <table className="dash-table">
+                    <thead>
+                      <tr>
+                        <th>Время</th>
+                        <th>Источник / Тип</th>
+                        <th>Уровень важности</th>
+                        <th>Описание события</th>
+                        <th>Статус</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {discrepancyEvents.map((ev) => (
+                        <tr key={ev.id}>
                         <td>{dateTime(ev.detected_at)}</td>
                         <td>
                           <strong>Сверка резервуара</strong>
@@ -838,6 +839,7 @@ export default function StationDetailPage({
               </div>
             )}
           </section>
+          ) : null}
         </>
       ) : null}
 

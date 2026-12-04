@@ -39,7 +39,9 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
       .then((list) => {
         if (!live) return;
         setDevices(list);
-        setTankId((current) => current || list[0]?.id || "");
+        setTankId((current) =>
+          list.some((d) => d.id === current) ? current : list[0]?.id || ""
+        );
       })
       .catch(() => {
         if (!live) return;

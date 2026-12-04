@@ -278,7 +278,8 @@
           {{ edge_venv_python }} -m agzs_edge update
           --wait-idle-sec 180
           --restart-cmd "systemctl restart station-edge.service station-edge-monitor.service"
-        chdir: "{{ edge_dir }}"
+        chdir: "{{ edge_data_dir | default('/var/lib/station-edge') }}"
+      become_user: "{{ edge_updater_user | default('station-edge-updater') }}"
       environment:
         AGZS_REQUIRE_RELEASE_SIGNATURE: "{{ '1' if require_release_signature | bool else '0' }}"
       register: update_out
@@ -287,7 +288,7 @@
 
   handlers:
     - name: Reload udev
-      ansible.builtin.command:
+      ansible.builtin.shell:
         cmd: udevadm control --reload-rules && udevadm trigger
 
     - name: Reload systemd

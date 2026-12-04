@@ -30,9 +30,10 @@ from app.domain.access import (
     may_read_station,
     may_read_station_cashiers,
 )
+from app.services.session_revocation import is_user_token_invalidated, reset_session_revocations
 
 _lock = threading.Lock()
-_revoked_tokens: set[str] = set()
+_revoked_tokens: dict[str, None] = {}
 _MAX_REVOKED = 4096
 
 _LOGIN_WINDOW_SECONDS = 60.0
@@ -71,6 +72,7 @@ def reset_auth_state() -> None:
     with _lock:
         _revoked_tokens.clear()
         _failed_logins.clear()
+    reset_session_revocations()
 
 
 def check_login_rate_limit(client_key: str) -> None:
@@ -94,7 +96,17 @@ def record_login_failure(client_key: str) -> None:
         attempts = [t for t in _failed_logins.get(client_key, []) if now - t < _LOGIN_WINDOW_SECONDS]
         attempts.append(now)
         if len(_failed_logins) > 2048:
-            _failed_logins.clear()
+            stale = [
+                k
+                for k, stamps in _failed_logins.items()
+                if not any(now - t < _LOGIN_WINDOW_SECONDS for t in stamps)
+            ]
+            for k in stale:
+                _failed_logins.pop(k, None)
+            if len(_failed_logins) > 2048:
+                drop_count = len(_failed_logins) // 2
+                for k in list(_failed_logins.keys())[:drop_count]:
+                    _failed_logins.pop(k, None)
         _failed_logins[client_key] = attempts
 
 
@@ -106,8 +118,10 @@ def clear_login_failures(client_key: str) -> None:
 def revoke_token(token: str) -> None:
     with _lock:
         if len(_revoked_tokens) >= _MAX_REVOKED:
-            _revoked_tokens.clear()
-        _revoked_tokens.add(token)
+            drop_count = len(_revoked_tokens) // 2
+            for old_tok in list(_revoked_tokens.keys())[:drop_count]:
+                _revoked_tokens.pop(old_tok, None)
+        _revoked_tokens[token] = None
 
 
 def _same(left: str, right: str) -> bool:
@@ -123,6 +137,8 @@ def issue_token(
     station_ids: list[UUID] | tuple[UUID, ...] | None = None,
     ttl_seconds: int = 12 * 3600,
 ) -> str:
+    if ":" in username or ":" in role:
+        raise ValueError("token field must not contain ':'")
     expires = int(time.time()) + ttl_seconds
     nonce = secrets.token_hex(8)
     ids = list(station_ids) if station_ids is not None else ([] if station_id is None else [station_id])
@@ -158,7 +174,7 @@ def _parse_token_fields(payload: bytes) -> tuple[int, str, str, str] | None:
             # expires:nonce:username
             expires_raw, _nonce, username = parts
             role, station_raw = ROLE_ADMIN, ""
-        elif len(parts) >= 5:
+        elif len(parts) == 5:
             # expires:nonce:username:role:station_id
             expires_raw = parts[0]
             username = parts[2]
@@ -183,6 +199,8 @@ def read_principal(token: str, secret: str) -> Principal | None:
         return None
     expires, username, role, station_raw = parsed
     if time.time() >= expires or not username:
+        return None
+    if is_user_token_invalidated(username, expires):
         return None
     station_ids: list[UUID] = []
     if station_raw:

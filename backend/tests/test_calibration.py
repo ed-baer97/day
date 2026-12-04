@@ -103,3 +103,10 @@ def test_same_volts_rejected():
     flat = LevelCalibration(10_000, 1, 0, 1, 100)
     with pytest.raises(ValueError):
         volts_to_percent(1, flat)
+
+
+def test_inverted_slope_below_one_percent_returns_zero_not_one():
+    inverted = LevelCalibration(10_000, 5.0, 0.0, 1.0, 100.0)
+    assert volts_to_percent(5.0, inverted) == pytest.approx(0.0)
+    assert volts_to_percent(6.0, inverted) == pytest.approx(0.0)
+    assert volts_to_percent(4.98, inverted) == pytest.approx(0.5)

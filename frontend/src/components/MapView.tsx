@@ -149,7 +149,10 @@ export default function MapView({
   themeRef.current = theme;
   const pointsRef = useRef(points);
   pointsRef.current = points;
+  const pointsByIdRef = useRef<Map<string, MapPoint>>(new Map());
+  pointsByIdRef.current = new Map(points.map((p) => [p.id, p]));
   const interactiveRef = useRef(interactive);
+  const initialThemeRef = useRef(theme);
   const lastCenteredId = useRef<string | null | undefined>(undefined);
 
   function centerOn(lon: number, lat: number, id: string) {
@@ -197,10 +200,12 @@ export default function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    if (initialThemeRef.current === theme) return;
+    initialThemeRef.current = theme;
     setReady(false);
     fittedRouteKey.current = "";
     map.setStyle(mapStyle(theme));
-    map.once("load", () => {
+    map.once("style.load", () => {
       ensureRouteLayers(map);
       setReady(true);
     });
@@ -295,7 +300,8 @@ export default function MapView({
           el.addEventListener("click", (e) => {
             e.stopPropagation();
             centerOnPointId(p.id);
-            onSelectRef.current?.(p);
+            const cur = pointsByIdRef.current.get(p.id);
+            if (cur) onSelectRef.current?.(cur);
           });
           // якорь по 14×14 точке; номер absolute — не входит в размер Marker
           marker = new maplibregl.Marker({ element: el, anchor: "center" })
@@ -309,7 +315,8 @@ export default function MapView({
           el.addEventListener("click", (e) => {
             e.stopPropagation();
             centerOnPointId(p.id);
-            onSelectRef.current?.(p);
+            const cur = pointsByIdRef.current.get(p.id);
+            if (cur) onSelectRef.current?.(cur);
           });
           marker = new maplibregl.Marker({ element: el, anchor: "center" })
             .setLngLat([p.lon, p.lat])

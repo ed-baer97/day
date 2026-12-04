@@ -28,27 +28,32 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const removedStationIds = useRef<Set<string>>(new Set());
   const removedTruckIds = useRef<Set<string>>(new Set());
+  const reqIdRef = useRef(0);
 
   const caps = sessionCapabilities(session);
   const reload = useCallback(async () => {
+    const myReq = ++reqIdRef.current;
     try {
       const [apiStations, apiTrucks] = caps.admin
         ? await Promise.all([api.stations(), api.trucks()])
         : [await api.stations(), [] as CatalogTruck[]];
+      if (myReq !== reqIdRef.current) return;
       setStations(apiStations.filter((row) => !removedStationIds.current.has(row.id)));
       setTrucks(apiTrucks.filter((row) => !removedTruckIds.current.has(row.id)));
       setError(null);
     } catch (err) {
+      if (myReq !== reqIdRef.current) return;
       setStations([]);
       setTrucks([]);
       setError(messageOf(err));
     } finally {
-      setReady(true);
+      if (myReq === reqIdRef.current) setReady(true);
     }
   }, [caps.admin]);
 
   useEffect(() => {
     if (!session || !caps.knownRole) {
+      reqIdRef.current += 1;
       setStations([]);
       setTrucks([]);
       setReady(false);

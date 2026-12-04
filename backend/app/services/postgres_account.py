@@ -20,8 +20,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.domain.balance import infer_receipt_liters, sensor_band_liters
+from app.domain.balance import (
+    as_utc,
+    calculate_remainder,
+    classify_discrepancy,
+    classify_sensor_watch,
+    infer_receipt_liters,
+    sensor_band_liters,
+)
 from app.domain.calibration import LevelCalibration
+from app.domain.policy import SENSOR_POLL_SECONDS as DEFAULT_SENSOR_POLL_SECONDS
 from app.domain.entities import (
     ShiftColumnSummary,
     ShiftTankSnapshot,
@@ -40,10 +48,13 @@ from app.domain.tank_book import (
     build_ingest_ack,
     build_tank_ingest_state,
     recompute_tank_book,
+    take_sensor_alert,
 )
-from app.services.balance_log import publish_pending_sensor_alert
+from app.models.balance import BalanceSnapshot
 from app.models.batch import Batch, BatchStatus, BatchTrailEvent, TrailNodeType
 from app.models.dispenser import DispenseRecord, ReceiptRecord
+from app.models.edge import EdgeNodeStatusRecord, EdgeReleaseRecord, EdgeRingStationRecord
+from app.models.event import DiscrepancyEvent
 from app.models.shift import StationShiftRecord
 from app.models.station import LevelReading, LevelSource, Station, StationUser, Tank
 from app.models.truck import Truck
@@ -140,6 +151,8 @@ def _tank_out(row: Tank) -> TankOut:
         actual_remainder_liters=row.actual_remainder_liters,
         calculated_remainder_liters=row.calculated_remainder_liters,
         last_measured_at=row.last_measured_at,
+        has_electronic_sensor=row.has_electronic_sensor,
+        level_source=row.level_source.value,
     )
 
 
@@ -551,7 +564,10 @@ def _insert_once(db: Session, row: object, existing):
         db.flush()
     except IntegrityError:
         nested.rollback()
-        return db.scalar(existing)
+        found = db.scalar(existing)
+        if found is None:
+            raise
+        return found
     nested.commit()
     return None
 
@@ -568,6 +584,8 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
 
     calibration = _calibration(row)
     heard_at = datetime.now(timezone.utc)
+    configured_poll = get_settings().shelly_poll_seconds
+    poll_seconds = None if configured_poll == DEFAULT_SENSOR_POLL_SECONDS else configured_poll
     entity_id = uuid4()
     nested = db.begin_nested()
     try:
@@ -578,10 +596,14 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
             capacity_liters=row.capacity_liters,
             heard_at=heard_at,
             recorded_at=body.recorded_at,
+            poll_seconds=poll_seconds,
         )
-        publish_pending_sensor_alert(row, station_id=station_id, tank_id=tank_id)
+        alert = take_sensor_alert(row)
         if changed:
-            row.level_source = LevelSource.electronic
+            try:
+                row.level_source = LevelSource(body.level_source)
+            except ValueError:
+                row.level_source = LevelSource.electronic
             db.add(
                 LevelReading(
                     id=entity_id,
@@ -594,17 +616,37 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
                     source_event_id=key,
                 )
             )
+        if alert is not None:
+            db.add(
+                DiscrepancyEvent(
+                    id=uuid4(),
+                    station_id=station_id,
+                    tank_id=tank_id,
+                    balance_snapshot_id=None,
+                    event_type=alert.event_type,
+                    severity=alert.severity,
+                    delta_liters=alert.delta_liters,
+                    title=alert.title,
+                    description=alert.description,
+                    is_resolved=False,
+                    detected_at=heard_at,
+                    resolved_at=None,
+                )
+            )
+        if changed or alert is not None:
             db.flush()
     except IntegrityError:
         nested.rollback()
-        db.refresh(row)
         duplicate = db.scalar(select(LevelReading).where(LevelReading.source_event_id == key))
+        if duplicate is None:
+            raise
+        db.refresh(row)
         return ack_to_schema(
             build_ingest_ack(
                 row,
                 message="duplicate",
                 duplicate=True,
-                entity_id=None if duplicate is None else duplicate.id,
+                entity_id=duplicate.id,
             )
         )
     nested.commit()
@@ -619,6 +661,8 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
     if body.tank_id is None:
         if existing is not None:
             return IngestAck(accepted=True, message="duplicate", duplicate=True, entity_id=existing.id)
+        if db.get(Station, body.station_id) is None:
+            raise NotFoundError("Station not found")
         entity_id = uuid4()
         duplicate = _insert_once(
             db,
@@ -627,6 +671,7 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
                 station_id=body.station_id,
                 tank_id=None,
                 dispenser_id=body.dispenser_id,
+                batch_id=body.batch_id,
                 volume_liters=body.volume_liters,
                 started_at=body.started_at,
                 finished_at=body.finished_at,
@@ -660,6 +705,7 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
                 station_id=row.station_id,
                 tank_id=row.id,
                 dispenser_id=body.dispenser_id,
+                batch_id=body.batch_id,
                 volume_liters=body.volume_liters,
                 started_at=body.started_at,
                 finished_at=body.finished_at,
@@ -670,14 +716,16 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
         db.flush()
     except IntegrityError:
         nested.rollback()
-        db.refresh(row)
         duplicate = db.scalar(select(DispenseRecord).where(DispenseRecord.external_txn_id == key))
+        if duplicate is None:
+            raise
+        db.refresh(row)
         return ack_to_schema(
             build_ingest_ack(
                 row,
                 message="duplicate",
                 duplicate=True,
-                entity_id=None if duplicate is None else duplicate.id,
+                entity_id=duplicate.id,
             )
         )
     nested.commit()
@@ -773,15 +821,18 @@ def accept_receipt(body: ReceiptIngest) -> IngestAck:
             db.commit()
         except IntegrityError:
             db.rollback()
-            row = db.get(Tank, tank_id)
             dup = db.scalar(select(ReceiptRecord).where(ReceiptRecord.source_event_id == key))
-            assert row is not None
+            if dup is None:
+                raise
+            row = db.get(Tank, tank_id)
+            if row is None:
+                raise NotFoundError("резервуар не найден")
             return ack_to_schema(
                 build_ingest_ack(
                     row,
                     message="duplicate",
                     duplicate=True,
-                    entity_id=None if dup is None else dup.id,
+                    entity_id=dup.id,
                 )
             )
         db.refresh(row)
@@ -895,6 +946,8 @@ def list_level_series(
     """
     if not station_ids:
         return []
+    since_utc = as_utc(since)
+    until_utc = as_utc(until)
     with session() as db:
         level_rows = db.execute(
             select(
@@ -907,8 +960,8 @@ def list_level_series(
             .outerjoin(Tank, Tank.id == LevelReading.tank_id)
             .where(
                 LevelReading.station_id.in_(station_ids),
-                LevelReading.recorded_at >= since,
-                LevelReading.recorded_at < until,
+                LevelReading.recorded_at >= since_utc,
+                LevelReading.recorded_at < until_utc,
             )
             .order_by(LevelReading.station_id, LevelReading.tank_id, LevelReading.recorded_at)
         ).all()
@@ -921,8 +974,8 @@ def list_level_series(
             )
             .where(
                 DispenseRecord.station_id.in_(station_ids),
-                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) >= since,
-                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) < until,
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) >= since_utc,
+                func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) < until_utc,
             )
             .order_by(DispenseRecord.tank_id)
         ).all()
@@ -1599,23 +1652,28 @@ def create_batch(
             notes=notes,
             created_at=now,
         )
-        db.add(row)
-        db.flush()
-        payload = make_trail_event_payload(
-            node_type=TrailNodeType.batch,
-            title=f"Зарегистрирована партия {cleaned_code}",
-            description=notes or f"Марка: {product_grade or 'ПБТ'}",
-            ref_entity_type="batch",
-            ref_entity_id=batch_id,
-            volume_liters=volume_liters,
-            occurred_at=now,
-        )
-        db.add(_new_trail_event_row(batch_id, TrailNodeType.batch, payload, now))
         try:
+            db.add(row)
+            db.flush()
+            payload = make_trail_event_payload(
+                node_type=TrailNodeType.batch,
+                title=f"Зарегистрирована партия {cleaned_code}",
+                description=notes or f"Марка: {product_grade or 'ПБТ'}",
+                ref_entity_type="batch",
+                ref_entity_id=batch_id,
+                volume_liters=volume_liters,
+                occurred_at=now,
+            )
+            db.add(_new_trail_event_row(batch_id, TrailNodeType.batch, payload, now))
             db.commit()
         except IntegrityError as exc:
             db.rollback()
-            raise ConflictError("партия с таким кодом уже зарегистрирована") from exc
+            conflict = db.scalar(
+                select(Batch.id).where(func.lower(Batch.trail_code) == cleaned_code.lower())
+            )
+            if conflict is not None:
+                raise ConflictError("партия с таким кодом уже зарегистрирована") from exc
+            raise
         db.refresh(row)
         return _batch_public(row)
 
@@ -1942,4 +2000,200 @@ def import_memory_snapshot(data: dict) -> None:
                 )
             )
         _insert_batches_from_snapshot(db, batches_data, skip_existing=False)
+        edge_data = data.get("edge_fleet") if isinstance(data.get("edge_fleet"), dict) else {}
+        for ring, raw_rel in ((edge_data or {}).get("releases") or {}).items():
+            if not isinstance(raw_rel, dict) or not raw_rel.get("version"):
+                continue
+            db.add(
+                EdgeReleaseRecord(
+                    channel=str(raw_rel.get("channel") or ring),
+                    version=str(raw_rel["version"]),
+                    artifact_url=str(raw_rel.get("artifact_url") or ""),
+                    sha256=str(raw_rel.get("sha256") or ""),
+                    min_version=raw_rel.get("min_version"),
+                    notes=str(raw_rel.get("notes") or ""),
+                    signature=raw_rel.get("signature"),
+                )
+            )
+        seen_rings: dict[str, str] = {}
+        for code in (edge_data or {}).get("ring0_stations") or []:
+            cleaned_code = str(code).strip()
+            if cleaned_code:
+                seen_rings[cleaned_code] = "ring0"
+        for code in (edge_data or {}).get("ring1_stations") or []:
+            cleaned_code = str(code).strip()
+            if cleaned_code:
+                seen_rings[cleaned_code] = "ring1"
+        for code, ring in seen_rings.items():
+            db.add(EdgeRingStationRecord(station_code=code, ring=ring))
+        for raw_node in (edge_data or {}).get("nodes") or []:
+            if not isinstance(raw_node, dict) or not raw_node.get("station_code"):
+                continue
+            raw_sid = raw_node.get("station_id")
+            sid_val = UUID(str(raw_sid)) if raw_sid else None
+            if sid_val is not None and db.get(Station, sid_val) is None:
+                sid_val = None
+            db.add(
+                EdgeNodeStatusRecord(
+                    station_code=str(raw_node["station_code"]).strip(),
+                    station_id=sid_val,
+                    current_version=str(raw_node.get("current_version") or ""),
+                    target_version=str(raw_node.get("target_version") or ""),
+                    channel=str(raw_node.get("channel") or "ring2"),
+                    up_to_date=bool(raw_node.get("up_to_date", True)),
+                    outbox_pending=int(raw_node.get("outbox_pending") or 0),
+                    active_pumps=int(raw_node.get("active_pumps") or 0),
+                    update_status=str(raw_node.get("update_status") or "ok"),
+                    last_error=raw_node.get("last_error"),
+                    last_seen_at=parse_iso_utc(raw_node.get("last_seen_at")) or datetime.now(timezone.utc),
+                )
+            )
         db.commit()
+
+
+def _snapshot_to_dict(row: BalanceSnapshot) -> dict:
+    return {
+        "id": row.id,
+        "station_id": row.station_id,
+        "tank_id": row.tank_id,
+        "period_start": row.period_start,
+        "period_end": row.period_end,
+        "previous_remainder_liters": row.previous_remainder_liters,
+        "receipts_liters": row.receipts_liters,
+        "dispense_liters": row.dispense_liters,
+        "calculated_remainder_liters": row.calculated_remainder_liters,
+        "actual_remainder_liters": row.actual_remainder_liters,
+        "delta_liters": row.delta_liters,
+        "status": row.status,
+        "created_at": row.created_at,
+    }
+
+
+def _event_to_dict(row: DiscrepancyEvent) -> dict:
+    return {
+        "id": row.id,
+        "station_id": row.station_id,
+        "tank_id": row.tank_id,
+        "balance_snapshot_id": row.balance_snapshot_id,
+        "event_type": row.event_type.value if hasattr(row.event_type, "value") else str(row.event_type),
+        "severity": row.severity.value if hasattr(row.severity, "value") else str(row.severity),
+        "delta_liters": row.delta_liters,
+        "title": row.title,
+        "description": row.description,
+        "is_resolved": row.is_resolved,
+        "detected_at": row.detected_at,
+        "resolved_at": row.resolved_at,
+    }
+
+
+def record_reconcile(
+    *,
+    station_id: UUID,
+    tank_id: UUID,
+    period_start: datetime,
+    period_end: datetime,
+    previous_remainder_liters: float,
+    receipts_liters: float,
+    dispense_liters: float,
+    actual_remainder_liters: float | None,
+) -> dict:
+    with session() as db:
+        tank = db.get(Tank, tank_id)
+        if tank is None or tank.station_id != station_id:
+            raise NotFoundError("резервуар не найден")
+        calculated = calculate_remainder(previous_remainder_liters, receipts_liters, dispense_liters)
+        result = classify_discrepancy(
+            calculated,
+            actual_remainder_liters,
+            capacity_liters=tank.capacity_liters,
+        )
+        alert = None
+        if actual_remainder_liters is not None:
+            elapsed = as_utc(period_end) - as_utc(period_start)
+            if elapsed.total_seconds() < 0:
+                elapsed = timedelta(0)
+            alert = classify_sensor_watch(
+                previous_liters=previous_remainder_liters,
+                current_liters=actual_remainder_liters,
+                elapsed=elapsed,
+                receipts_liters=receipts_liters,
+                dispense_liters=dispense_liters,
+                capacity_liters=tank.capacity_liters,
+            )
+        now = datetime.now(timezone.utc)
+        snap = BalanceSnapshot(
+            id=uuid4(),
+            station_id=station_id,
+            tank_id=tank_id,
+            period_start=as_utc(period_start),
+            period_end=as_utc(period_end),
+            previous_remainder_liters=previous_remainder_liters,
+            receipts_liters=receipts_liters,
+            dispense_liters=dispense_liters,
+            calculated_remainder_liters=result.calculated_remainder_liters,
+            actual_remainder_liters=actual_remainder_liters,
+            delta_liters=result.delta_liters,
+            status=result.status,
+            created_at=now,
+        )
+        db.add(snap)
+        if alert is not None:
+            db.add(
+                DiscrepancyEvent(
+                    id=uuid4(),
+                    station_id=station_id,
+                    tank_id=tank_id,
+                    balance_snapshot_id=snap.id,
+                    event_type=alert.event_type,
+                    severity=alert.severity,
+                    delta_liters=alert.delta_liters,
+                    title=alert.title,
+                    description=alert.description,
+                    is_resolved=False,
+                    detected_at=now,
+                    resolved_at=None,
+                )
+            )
+        db.commit()
+        return _snapshot_to_dict(snap)
+
+
+def list_balance_snapshots(station_id: UUID) -> list[dict]:
+    with session() as db:
+        rows = db.scalars(
+            select(BalanceSnapshot)
+            .where(BalanceSnapshot.station_id == station_id)
+            .order_by(BalanceSnapshot.created_at)
+        ).all()
+        return [_snapshot_to_dict(row) for row in rows]
+
+
+def list_discrepancy_events(station_id: UUID | None = None, unresolved_only: bool = False) -> list[dict]:
+    with session() as db:
+        query = select(DiscrepancyEvent)
+        if station_id is not None:
+            query = query.where(DiscrepancyEvent.station_id == station_id)
+        if unresolved_only:
+            query = query.where(DiscrepancyEvent.is_resolved.is_(False))
+        rows = db.scalars(query.order_by(DiscrepancyEvent.detected_at)).all()
+        return [_event_to_dict(row) for row in rows]
+
+
+def get_discrepancy_event(event_id: UUID) -> dict | None:
+    with session() as db:
+        row = db.get(DiscrepancyEvent, event_id)
+        return None if row is None else _event_to_dict(row)
+
+
+def resolve_discrepancy_event(event_id: UUID, note: str | None) -> dict | None:
+    with session() as db:
+        row = db.get(DiscrepancyEvent, event_id)
+        if row is None:
+            return None
+        row.is_resolved = True
+        row.resolved_at = datetime.now(timezone.utc)
+        if note:
+            row.description = (row.description or "") + f" | resolved: {note}"
+        db.commit()
+        db.refresh(row)
+        return _event_to_dict(row)

@@ -31,6 +31,7 @@ def restore_memory_state() -> None:
     settings = get_settings()
     if settings.use_postgres:
         return
+    import app.services.balance_log  # noqa: F401
     import app.services.batch_book  # noqa: F401
     import app.services.edge_fleet  # noqa: F401
     import app.services.memory_account  # noqa: F401

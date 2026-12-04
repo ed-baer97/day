@@ -9,7 +9,7 @@ import {
 import { useAuth } from "../auth";
 import { messageOf, useCatalog } from "../catalog";
 import { stationRegion } from "../format";
-import { isLowFill, usePublicLevels } from "../liveLevels";
+import { gaugePercent, isLowFill, usePublicLevels } from "../liveLevels";
 import AdminAccessTab from "../pages/admin/AdminAccessTab";
 import AdminEdgeTab from "../pages/admin/AdminEdgeTab";
 import AdminReconcileTab from "../pages/admin/AdminReconcileTab";
@@ -160,8 +160,7 @@ export default function AdminPage({
           const actual = knownActual.length
             ? knownActual.reduce((sum, t) => sum + (t.actual_remainder_liters ?? 0), 0)
             : null;
-          const fill =
-            actual != null && cap > 0 ? Math.round((actual / cap) * 100) : null;
+          const fill = gaugePercent(actual != null && cap > 0 ? (actual / cap) * 100 : null);
           const free = freeVolumeLiters(cap, actual);
           const safeRefill = safeRefillLiters(cap, actual);
           const online = tanks.some((t) => t.online && t.actual_remainder_liters != null);
@@ -174,12 +173,11 @@ export default function AdminPage({
           const balanceStatus =
             tanks.find(
               (t) =>
+                t.balance_status === "outside_band" ||
                 t.balance_status === "unregistered_receipt" ||
-                t.balance_status === "unregistered_dispense",
-            )?.balance_status ??
-            tanks.find((t) => t.balance_status === "outside_band" || t.balance_status === "warn")
-              ?.balance_status ??
-            (knownCalc.length > 0 ? "ok" : "unknown");
+                t.balance_status === "unregistered_dispense" ||
+                t.balance_status === "warn",
+            )?.balance_status ?? (knownCalc.length > 0 ? "ok" : "unknown");
           return {
             row,
             overview,

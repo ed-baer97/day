@@ -335,19 +335,24 @@ function authHeader(extraHeaders?: Record<string, string>): Record<string, strin
   return extraHeaders ? { ...base, ...extraHeaders } : base;
 }
 
-async function readError(res: Response, path: string): Promise<Error> {
-  if (res.status === 401 && !path.startsWith("/auth/") && !path.startsWith("/ingest/")) {
-    expireSession();
-    return new Error("Сессия закончилась");
+async function readError(res: Response, path: string, hasDeviceToken = false): Promise<Error> {
+  if (res.status === 401) {
+    if (path === "/auth/login") {
+      return new Error("Неверный логин или пароль");
+    }
+    if (!hasDeviceToken) {
+      expireSession();
+      return new Error("Сессия закончилась");
+    }
   }
   const text = await res.text();
-  if (res.status === 401) return new Error("Неверный логин или пароль");
+  if (res.status === 401) return new Error(text || "Неверный токен устройства");
   return new Error(text || res.statusText);
 }
 
 async function getJson<T>(path: string, extraHeaders?: Record<string, string>): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { headers: authHeader(extraHeaders) });
-  if (!res.ok) throw await readError(res, path);
+  if (!res.ok) throw await readError(res, path, Boolean(extraHeaders?.["X-Device-Token"]));
   return res.json() as Promise<T>;
 }
 
@@ -364,7 +369,7 @@ async function sendJson<T>(
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!res.ok) throw await readError(res, path);
+  if (!res.ok) throw await readError(res, path, Boolean(extraHeaders?.["X-Device-Token"]));
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -589,11 +594,23 @@ export const api = {
     rings?: { canary_stations?: string[]; ring1_stations?: string[] }
   ) => {
     const params = new URLSearchParams();
-    for (const code of rings?.canary_stations ?? []) {
-      params.append("canary_stations", code);
+    if (rings?.canary_stations !== undefined) {
+      if (rings.canary_stations.length === 0) {
+        params.append("canary_stations", "");
+      } else {
+        for (const code of rings.canary_stations) {
+          params.append("canary_stations", code);
+        }
+      }
     }
-    for (const code of rings?.ring1_stations ?? []) {
-      params.append("ring1_stations", code);
+    if (rings?.ring1_stations !== undefined) {
+      if (rings.ring1_stations.length === 0) {
+        params.append("ring1_stations", "");
+      } else {
+        for (const code of rings.ring1_stations) {
+          params.append("ring1_stations", code);
+        }
+      }
     }
     const q = params.toString();
     return sendJson<EdgeReleaseManifest>(

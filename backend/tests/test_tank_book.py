@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.domain.errors import CalibrationRequired
 from app.domain.tank_book import (
     apply_calibration_update,
     apply_dispense_volume,
@@ -380,3 +381,108 @@ def test_voltage_is_sampled_every_five_minutes(monkeypatch):
     assert changed_after_cal is True
     assert fill_after_cal == pytest.approx(40.0)
     assert liters_after_cal == pytest.approx(8400.0)
+
+
+def test_batch_backfill_uses_recorded_at_and_calibration_required_is_never_masked(monkeypatch):
+    monkeypatch.setattr("app.domain.tank_book.SENSOR_POLL_SECONDS", 300)
+    station_id = uuid4()
+    tank_id = uuid4()
+    cal = LevelCalibration(10_000.0, 1.0, 0.0, 5.0, 100.0)
+    book = TankBook(station_id=station_id, tank_id=tank_id, calibration=cal)
+    heard_now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    rec0 = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)
+    rec1 = datetime(2026, 12, 4, 10, 6, tzinfo=timezone.utc)
+
+    changed0, _, fill0 = apply_level_reading(
+        book,
+        LevelIngest(station_id=station_id, tank_id=tank_id, volts=2.0, recorded_at=rec0, source_event_id="b0"),
+        calibration=cal,
+        heard_at=heard_now,
+        recorded_at=rec0,
+    )
+    changed1, _, fill1 = apply_level_reading(
+        book,
+        LevelIngest(station_id=station_id, tank_id=tank_id, volts=3.0, recorded_at=rec1, source_event_id="b1"),
+        calibration=cal,
+        heard_at=heard_now,
+        recorded_at=rec1,
+    )
+    assert changed0 is True and fill0 == pytest.approx(25.0)
+    assert changed1 is True and fill1 == pytest.approx(50.0)
+
+    # Мануальный замер без калибровки не должен маскировать CalibrationRequired в 5-минутном окне
+    uncal = TankBook(station_id=station_id, tank_id=uuid4())
+    apply_level_reading(
+        uncal,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=uncal.tank_id,
+            actual_remainder_liters=5000.0,
+            recorded_at=rec0,
+            source_event_id="m0",
+        ),
+        calibration=None,
+        heard_at=heard_now,
+        recorded_at=rec0,
+    )
+    with pytest.raises(CalibrationRequired):
+        apply_level_reading(
+            uncal,
+            LevelIngest(
+                station_id=station_id,
+                tank_id=uncal.tank_id,
+                volts=2.5,
+                recorded_at=rec0 + timedelta(seconds=10),
+                source_event_id="v0",
+            ),
+            calibration=None,
+            heard_at=heard_now,
+            recorded_at=rec0 + timedelta(seconds=10),
+        )
+
+
+def test_recalibration_reanchors_sensor_watch_without_false_alert():
+    station_id = uuid4()
+    tank_id = uuid4()
+    old_cal = LevelCalibration(10_000.0, 1.0, 0.0, 5.0, 100.0)
+    book = TankBook(station_id=station_id, tank_id=tank_id, calibration=old_cal)
+    t0 = datetime(2026, 12, 4, 8, 0, tzinfo=timezone.utc)
+    apply_level_reading(
+        book,
+        LevelIngest(station_id=station_id, tank_id=tank_id, volts=2.0, recorded_at=t0, source_event_id="r0"),
+        calibration=old_cal,
+        heard_at=t0,
+        recorded_at=t0,
+    )
+    apply_receipt_volume(book, 100.0, at=t0)
+    apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            volts=2.04,
+            recorded_at=t0 + timedelta(minutes=10),
+            source_event_id="r1",
+        ),
+        calibration=old_cal,
+        heard_at=t0 + timedelta(minutes=10),
+        recorded_at=t0 + timedelta(minutes=10),
+    )
+    # Перекалибровка сдвигает литры более чем на 1000 л — sensor_watch должен перепривязаться
+    new_cal = LevelCalibration(10_000.0, 1.0, 0.0, 3.0, 100.0)
+    book.calibration = new_cal
+    apply_calibration_update(book, new_cal)
+    apply_level_reading(
+        book,
+        LevelIngest(
+            station_id=station_id,
+            tank_id=tank_id,
+            volts=2.08,
+            recorded_at=t0 + timedelta(minutes=20),
+            source_event_id="r2",
+        ),
+        calibration=new_cal,
+        heard_at=t0 + timedelta(minutes=20),
+        recorded_at=t0 + timedelta(minutes=20),
+    )
+    assert book.pending_sensor_alert is None

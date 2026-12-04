@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: lpg
       POSTGRES_DB: lpg_trace
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - lpg_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,6 +18,7 @@ services:
   api:
     build: ./backend
     environment:
+      ACCOUNT_STORE: postgres
       DATABASE_URL: postgresql+psycopg://lpg:lpg@db:5432/lpg_trace
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
     ports:

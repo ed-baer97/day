@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Literal
 
+from tools.token_vault.crypto import VaultCryptoError
 from tools.token_vault.store import (
     VaultLockedError,
     VaultNotFoundError,
@@ -190,9 +191,12 @@ class ApprovalManager:
         if decision == "allow_session":
             if action != "get":
                 return "allow_once"
-            if self._is_unlocked_fn is not None and not self._is_unlocked_fn():
-                return "deny"
             with self._lock:
+                if (
+                    self._cancel_epoch != epoch_at_entry
+                    or (self._is_unlocked_fn is not None and not self._is_unlocked_fn())
+                ):
+                    return "deny"
                 self._grants[key] = ActiveGrant(
                     action=action,
                     secret_name=secret_name,
@@ -216,14 +220,19 @@ def _process_alive(pid: int) -> bool:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
         kernel32.CloseHandle.restype = wintypes.BOOL
         # PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
         handle = kernel32.OpenProcess(0x1000, False, pid)
         if not handle:
             return False
+        exit_code = wintypes.DWORD(0)
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
         kernel32.CloseHandle(handle)
-        return True
+        # STILL_ACTIVE = 259
+        return bool(ok) and exit_code.value == 259
     try:
         os.kill(pid, 0)
     except OSError:
@@ -409,6 +418,9 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         except VaultNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
             return
+        except VaultCryptoError as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+            return
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
@@ -464,6 +476,9 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             return
         except VaultNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+            return
+        except VaultCryptoError as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
 
         self.server.store.log_audit(
@@ -603,6 +618,9 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             return
         except VaultNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+            return
+        except VaultCryptoError as exc:
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
         except ValueError as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})

@@ -140,7 +140,7 @@ def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, bool]:
         stripped = raw_line.strip()
         if not stripped:
             continue
-        if stripped.lower().startswith(b"content-length:"):
+        if not stripped.startswith(b"{"):
             headers: dict[str, str] = {}
             line = stripped
             while line:
@@ -152,9 +152,15 @@ def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, bool]:
                     return None, True
                 line = next_line.strip()
             length = int(headers.get("content-length", "0"))
-            body = stream.read(length)
-            if not body:
-                return None, True
+            chunks: list[bytes] = []
+            remaining = length
+            while remaining > 0:
+                chunk = stream.read(remaining)
+                if not chunk:
+                    return None, True
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            body = b"".join(chunks)
             return json.loads(body.decode("utf-8")), True
         return json.loads(stripped.decode("utf-8")), False
 
@@ -301,7 +307,9 @@ class McpServer:
 def run_mcp_server(root_dir: Path | None = None) -> None:
     """Run the stdio MCP loop, reserving raw stdout exclusively for JSON-RPC."""
     raw_in = sys.stdin.buffer
-    raw_out = sys.stdout.buffer
+    orig_fd = os.dup(1)
+    os.dup2(2, 1)
+    raw_out = os.fdopen(orig_fd, "wb", buffering=0)
     # Redirect Python sys.stdout to sys.stderr so stray prints never break JSON-RPC
     sys.stdout = sys.stderr
     if hasattr(sys.stderr, "reconfigure"):
@@ -314,21 +322,24 @@ def run_mcp_server(root_dir: Path | None = None) -> None:
     engine = RagEngine(config=config)
     server = McpServer(engine)
 
-    while True:
-        try:
-            req, framed = _read_message(raw_in)
-        except Exception as exc:
-            print(f"[project_rag.mcp] malformed input: {exc}", file=sys.stderr)
-            break
-        if req is None:
-            break
-        resp = server.handle_request(req)
-        if resp is not None:
-            _write_message(raw_out, resp, framed=framed)
+    try:
+        while True:
+            try:
+                req, framed = _read_message(raw_in)
+            except Exception as exc:
+                print(f"[project_rag.mcp] malformed input: {exc}", file=sys.stderr)
+                break
+            if req is None:
+                break
+            resp = server.handle_request(req)
+            if resp is not None:
+                _write_message(raw_out, resp, framed=framed)
+    finally:
+        raw_out.close()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="LPG Project RAG MCP stdio server")
     parser.add_argument("--root", type=Path, default=None, help="Repository root directory")
-    parsed = parser.parse_args()
+    parsed, _unknown = parser.parse_known_args()
     run_mcp_server(root_dir=parsed.root)

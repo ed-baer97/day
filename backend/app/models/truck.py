@@ -6,7 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 
@@ -35,8 +35,6 @@ class Truck(Base):
     lon: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    trips = relationship("TruckTrip", back_populates="truck", cascade="all, delete-orphan")
-
 
 class TruckTrip(Base):
     __tablename__ = "truck_trips"
@@ -63,5 +61,3 @@ class TruckTrip(Base):
     route_geojson: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    truck = relationship("Truck", back_populates="trips")

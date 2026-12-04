@@ -22,7 +22,7 @@ from app.schemas.ingest import IngestAck, TankIngestState
 from app.schemas.station import DispenseReadingOut, TankOut
 
 _GPS_LOCK = threading.Lock()
-_SEEN_GPS: set[str] = set()
+_SEEN_GPS: dict[str, None] = {}
 _MAX_SEEN_GPS = 10_000
 
 
@@ -89,6 +89,8 @@ def clean_owner_username(
     cleaned = username.strip().lower()
     if not cleaned:
         raise ValidationError(empty_detail)
+    if ":" in cleaned or any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+        raise ValidationError("логин не может содержать пробелы и символ ':'")
     if cleaned == admin_username.strip().lower():
         raise ConflictError("этот логин занят администратором платформы")
     return cleaned
@@ -127,8 +129,10 @@ def is_gps_seen(key: str) -> bool:
 def remember_gps(key: str) -> None:
     with _GPS_LOCK:
         if len(_SEEN_GPS) >= _MAX_SEEN_GPS:
-            _SEEN_GPS.clear()
-        _SEEN_GPS.add(key)
+            drop_count = len(_SEEN_GPS) // 2
+            for old_key in list(_SEEN_GPS.keys())[:drop_count]:
+                _SEEN_GPS.pop(old_key, None)
+        _SEEN_GPS[key] = None
 
 
 def reset_gps_seen() -> None:

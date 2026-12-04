@@ -56,9 +56,11 @@ def test_services_do_not_import_fastapi():
 
 def test_postgres_adapter_does_not_import_memory_adapters_or_shelly():
     forbidden = (
+        "app.services.balance_log",
         "app.services.batch_book",
         "app.services.catalog",
         "app.services.device_ingest",
+        "app.services.event_log",
         "app.services.station_accounts",
         "app.services.shift_book",
         "app.services.memory_account",

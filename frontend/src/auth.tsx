@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { api } from "./api/client";
 import {
   normalizeSession,
@@ -18,8 +27,10 @@ const AuthContext = createContext<AuthApi | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AdminSession | null>(() => readSession());
+  const authGenRef = useRef(0);
 
   const login = useCallback(async (username: string, password: string) => {
+    authGenRef.current += 1;
     const raw = await api.login(username, password);
     const next = normalizeSession(raw);
     if (!next) throw new Error("Некорректный ответ авторизации");
@@ -29,21 +40,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    authGenRef.current += 1;
     void api.logout();
     writeSession(null);
     setSession(null);
   }, []);
 
-  useEffect(() => onSessionExpired(() => setSession(null)), []);
+  useEffect(() => onSessionExpired(() => {
+    authGenRef.current += 1;
+    setSession(null);
+  }), []);
 
   useEffect(() => {
     const current = readSession();
     if (!current) return;
+    const gen = authGenRef.current;
     let live = true;
     api
       .me()
       .then((me) => {
-        if (!live) return;
+        if (!live || authGenRef.current !== gen) return;
         const next = normalizeSession({
           token: current.token,
           username: me.username,

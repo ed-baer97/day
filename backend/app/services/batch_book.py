@@ -6,12 +6,13 @@ import threading
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from app.domain.errors import ConflictError, NotFoundError
-from app.models.batch import TrailNodeType
+from app.domain.errors import ConflictError, NotFoundError, ValidationError
+from app.models.batch import BatchStatus, TrailNodeType
 from app.services.account_helpers import (
     batch_status_node_value,
     batch_status_title,
     parse_iso_utc,
+    require_non_empty,
 )
 from app.services.memory_state import persist, register_store
 from app.services.trail import make_trail_event_payload
@@ -42,7 +43,7 @@ def create_batch(
     mass_kg: float | None,
     notes: str | None,
 ) -> dict:
-    cleaned_code = trail_code.strip()
+    cleaned_code = require_non_empty(trail_code, "код партии")
     batch_id = uuid4()
     now = datetime.now(timezone.utc)
     init_event = make_trail_event_payload(
@@ -91,11 +92,21 @@ def add_batch_event(
     volume_liters: float | None = None,
     status: str | None = None,
 ) -> dict:
-    node = TrailNodeType(node_type)
+    try:
+        node = TrailNodeType(node_type)
+    except ValueError as exc:
+        raise ValidationError("неизвестный узел цифрового следа") from exc
+    target_status: str | None = None
+    if status is not None:
+        try:
+            target_status = BatchStatus(status).value
+        except ValueError as exc:
+            raise ValidationError("неизвестный статус партии") from exc
+    cleaned_title = require_non_empty(title, "заголовок события")
     now = datetime.now(timezone.utc)
     payload = make_trail_event_payload(
         node_type=node,
-        title=title.strip(),
+        title=cleaned_title,
         description=description.strip() if description else None,
         ref_entity_type=ref_entity_type,
         ref_entity_id=ref_entity_id,
@@ -109,19 +120,23 @@ def add_batch_event(
         if record is None:
             raise NotFoundError("Batch not found")
         record["events"].append(payload)
-        if status is not None:
-            record["status"] = status
+        if target_status is not None:
+            record["status"] = target_status
         copy = _copy_record(record)
     persist()
     return copy
 
 
 def update_batch_status(batch_id: UUID, status: str, note: str | None = None) -> dict:
-    node = TrailNodeType(batch_status_node_value(status))
+    try:
+        target_status = BatchStatus(status).value
+    except ValueError as exc:
+        raise ValidationError("неизвестный статус партии") from exc
+    node = TrailNodeType(batch_status_node_value(target_status))
     now = datetime.now(timezone.utc)
     payload = make_trail_event_payload(
         node_type=node,
-        title=batch_status_title(status),
+        title=batch_status_title(target_status),
         description=note.strip() if note else None,
         ref_entity_type="batch",
         ref_entity_id=batch_id,
@@ -133,7 +148,7 @@ def update_batch_status(batch_id: UUID, status: str, note: str | None = None) ->
         record = _BATCHES.get(batch_id)
         if record is None:
             raise NotFoundError("Batch not found")
-        record["status"] = status
+        record["status"] = target_status
         record["events"].append(payload)
         out = _public(record)
     persist()

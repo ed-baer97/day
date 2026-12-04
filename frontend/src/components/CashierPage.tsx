@@ -78,7 +78,7 @@ export default function CashierPage() {
   const [reportLoadingId, setReportLoadingId] = useState<string | null>(null);
   const reportSectionRef = useRef<HTMLDivElement>(null);
 
-  const loadWorkspace = useCallback(async () => {
+  const loadWorkspace = useCallback(async (isActive?: () => boolean) => {
     if (!stationId) return;
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
@@ -90,6 +90,7 @@ export default function CashierPage() {
         api.stationShifts(stationId, 30),
         api.stationDispenses(stationId, todayStart.toISOString(), 500).catch(() => [] as DispenseReading[]),
       ]);
+      if (isActive && !isActive()) return;
       setStationDetail(detail);
       setDevices(devs);
       setCurrentShift(curShift);
@@ -105,6 +106,7 @@ export default function CashierPage() {
           }
         })
       );
+      if (isActive && !isActive()) return;
       const stateMap: Record<string, TankIngestState> = {};
       for (const item of states) {
         if (item) stateMap[item[0]] = item[1];
@@ -112,17 +114,32 @@ export default function CashierPage() {
       setTankStates(stateMap);
       setError(null);
     } catch (err) {
+      if (isActive && !isActive()) return;
       setError(messageOf(err));
     } finally {
-      setLoading(false);
+      if (!isActive || isActive()) setLoading(false);
     }
   }, [stationId]);
 
   useEffect(() => {
     if (!stationId) return;
-    void loadWorkspace();
-    const timer = window.setInterval(() => void loadWorkspace(), Math.min(POLL_MS, 8000));
-    return () => window.clearInterval(timer);
+    let alive = true;
+    let inFlight = false;
+    const run = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        await loadWorkspace(() => alive);
+      } finally {
+        inFlight = false;
+      }
+    };
+    void run();
+    const timer = window.setInterval(() => void run(), Math.min(POLL_MS, 8000));
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [stationId, loadWorkspace]);
 
   const station = catalogStation ?? stationDetail;

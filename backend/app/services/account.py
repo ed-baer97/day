@@ -49,6 +49,7 @@ from app.services.account_helpers import (
     require_truck_status,
 )
 from app.services.board_cache import invalidate_public_board_cache
+from app.services.session_revocation import invalidate_user_sessions
 
 TankDeletedHook = Callable[[UUID], None]
 CalibrationHook = Callable[[UUID], bool]
@@ -457,15 +458,19 @@ def update_owner_account(
     station_ids: list[UUID] | None = None,
     password: str | None = None,
 ) -> StationOwner:
-    return backend().update_owner_account(username, station_ids=station_ids, password=password)
+    owner = backend().update_owner_account(username, station_ids=station_ids, password=password)
+    invalidate_user_sessions(username)
+    return owner
 
 
 def detach_station_user(station_id: UUID, username: str) -> None:
     backend().detach_station_user(station_id, username)
+    invalidate_user_sessions(username)
 
 
 def delete_owner_account(username: str) -> None:
     backend().delete_owner_account(username)
+    invalidate_user_sessions(username)
 
 
 def list_station_cashiers(station_id: UUID) -> list[StationOwner]:
@@ -495,18 +500,21 @@ def update_station_cashier(
     store.get_station(station_id)
     if new_station_id is not None:
         store.get_station(new_station_id)
-    return store.update_station_cashier(
+    updated = store.update_station_cashier(
         station_id,
         username,
         password=password,
         new_station_id=new_station_id,
     )
+    invalidate_user_sessions(username)
+    return updated
 
 
 def delete_station_cashier(station_id: UUID, username: str) -> None:
     store = backend()
     store.get_station(station_id)
     store.delete_station_cashier(station_id, username)
+    invalidate_user_sessions(username)
 
 
 def list_level_readings(station_id: UUID, tank_id: UUID, **kwargs):
@@ -779,6 +787,45 @@ def update_batch_status(batch_id: UUID, status: str, note: str | None = None) ->
     return backend().update_batch_status(batch_id, status, note)
 
 
+def record_reconcile(
+    *,
+    station_id: UUID,
+    tank_id: UUID,
+    period_start: datetime,
+    period_end: datetime,
+    previous_remainder_liters: float,
+    receipts_liters: float,
+    dispense_liters: float,
+    actual_remainder_liters: float | None,
+) -> dict:
+    return backend().record_reconcile(
+        station_id=station_id,
+        tank_id=tank_id,
+        period_start=period_start,
+        period_end=period_end,
+        previous_remainder_liters=previous_remainder_liters,
+        receipts_liters=receipts_liters,
+        dispense_liters=dispense_liters,
+        actual_remainder_liters=actual_remainder_liters,
+    )
+
+
+def list_balance_snapshots(station_id: UUID) -> list[dict]:
+    return backend().list_balance_snapshots(station_id)
+
+
+def list_discrepancy_events(station_id: UUID | None = None, unresolved_only: bool = False) -> list[dict]:
+    return backend().list_discrepancy_events(station_id=station_id, unresolved_only=unresolved_only)
+
+
+def get_discrepancy_event(event_id: UUID) -> dict | None:
+    return backend().get_discrepancy_event(event_id)
+
+
+def resolve_discrepancy_event(event_id: UUID, note: str | None) -> dict | None:
+    return backend().resolve_discrepancy_event(event_id, note)
+
+
 __all__ = [
     "accept_dispense",
     "accept_dispenses_batch",
@@ -808,6 +855,7 @@ __all__ = [
     "get_batch_by_code",
     "get_batch_by_id",
     "get_current_station_shift",
+    "get_discrepancy_event",
     "get_station",
     "get_station_shift_detail",
     "get_tank_device",
@@ -817,8 +865,10 @@ __all__ = [
     "list_active_stations_with_tanks",
     "list_all_owners",
     "list_all_stations_with_overview",
+    "list_balance_snapshots",
     "list_batches",
     "list_cashiers_for_stations",
+    "list_discrepancy_events",
     "list_dispense_records",
     "list_level_readings",
     "list_level_series",
@@ -831,10 +881,12 @@ __all__ = [
     "list_tank_devices",
     "list_trucks",
     "open_station_shift",
+    "record_reconcile",
     "record_truck_position",
     "register_calibration_hook",
     "register_tank",
     "register_tank_deleted_hook",
+    "resolve_discrepancy_event",
     "rotate_tank_token",
     "set_calibration",
     "tank_by_token",

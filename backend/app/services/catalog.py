@@ -125,17 +125,20 @@ def update_station(
     columns_count: int | None = None,
     address_set: bool = False,
 ) -> StationCard:
+    cleaned_code = None if code is None else require_non_empty(code, "код заправки")
+    cleaned_name = None if name is None else require_non_empty(name, "название заправки")
+    valid_mode = None if columns_mode is None else require_columns_mode(columns_mode)
+    valid_count = None if columns_count is None else require_columns_count(columns_count)
     with _lock:
         station = next((item for item in _station_cards if item.id == station_id), None)
         if station is None:
             raise NotFoundError("Station not found")
-        if code is not None:
-            cleaned = require_non_empty(code, "код заправки")
-            if any(item.code == cleaned and item.id != station_id for item in _station_cards):
+        if cleaned_code is not None:
+            if any(item.code == cleaned_code and item.id != station_id for item in _station_cards):
                 raise ConflictError("заправка с таким кодом уже есть")
-            station.code = cleaned
-        if name is not None:
-            station.name = require_non_empty(name, "название заправки")
+            station.code = cleaned_code
+        if cleaned_name is not None:
+            station.name = cleaned_name
         if address_set:
             station.address = clean_optional_text(address)
         if lat is not None:
@@ -144,10 +147,10 @@ def update_station(
             station.lon = lon
         if is_active is not None:
             station.is_active = is_active
-        if columns_mode is not None:
-            station.columns_mode = require_columns_mode(columns_mode)
-        if columns_count is not None:
-            station.columns_count = require_columns_count(columns_count)
+        if valid_mode is not None:
+            station.columns_mode = valid_mode
+        if valid_count is not None:
+            station.columns_count = valid_count
     persist()
     return station
 
@@ -215,21 +218,22 @@ def update_truck(
     lat_set: bool = False,
     lon_set: bool = False,
 ) -> TruckCard:
+    cleaned_plate = None if plate_number is None else require_non_empty(plate_number, "номер газовоза")
+    valid_status = None if status is None else require_truck_status(status)
     with _lock:
         truck = next((item for item in _truck_cards if item.id == truck_id), None)
         if truck is None:
             raise NotFoundError("Truck not found")
-        if plate_number is not None:
-            plate = require_non_empty(plate_number, "номер газовоза")
-            if any(item.plate_number == plate and item.id != truck_id for item in _truck_cards):
+        if cleaned_plate is not None:
+            if any(item.plate_number == cleaned_plate and item.id != truck_id for item in _truck_cards):
                 raise ConflictError("газовоз с таким номером уже есть")
-            truck.plate_number = plate
+            truck.plate_number = cleaned_plate
         if capacity_liters is not None:
             truck.capacity_liters = capacity_liters
         if carrier_set:
             truck.carrier_name = clean_optional_text(carrier_name)
-        if status is not None:
-            truck.status = require_truck_status(status)
+        if valid_status is not None:
+            truck.status = valid_status
         if lat_set:
             truck.lat = lat
         if lon_set:

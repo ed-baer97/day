@@ -5,7 +5,8 @@ from uuid import UUID
 from fastapi import APIRouter
 
 from app.schemas.balance import BalanceReconcileRequest, BalanceSnapshotOut, ConsumptionSummary
-from app.services.balance_log import demo_consumption, record_reconcile, snapshots_for
+from app.services.account import list_balance_snapshots, record_reconcile
+from app.services.balance_log import demo_consumption
 
 router = APIRouter(prefix="/balance", tags=["balance"])
 
@@ -26,10 +27,10 @@ def reconcile(body: BalanceReconcileRequest) -> BalanceSnapshotOut:
 
 
 @router.get("/stations/{station_id}/snapshots", response_model=list[BalanceSnapshotOut])
-def list_snapshots(station_id: str) -> list[BalanceSnapshotOut]:
-    return [BalanceSnapshotOut(**row) for row in snapshots_for(station_id)]
+def list_snapshots(station_id: UUID) -> list[BalanceSnapshotOut]:
+    return [BalanceSnapshotOut(**row) for row in list_balance_snapshots(station_id)]
 
 
 @router.get("/stations/{station_id}/consumption", response_model=ConsumptionSummary)
-def consumption_summary(station_id: str) -> ConsumptionSummary:
-    return ConsumptionSummary(**demo_consumption(UUID(station_id)))
+def consumption_summary(station_id: UUID) -> ConsumptionSummary:
+    return ConsumptionSummary(**demo_consumption(station_id))

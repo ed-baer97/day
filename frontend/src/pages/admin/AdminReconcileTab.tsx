@@ -177,7 +177,7 @@ export default function AdminReconcileTab({
       });
       toast.ok(
         `Сверка ${reconcileTarget.stationName} (${reconcileTarget.tankCode}): ${balText(
-          snap.status as "ok" | "warn" | "shortage" | "surplus"
+          snap.status as "ok" | "outside_band" | "warn" | "shortage" | "surplus"
         )}`
       );
       const stId = reconcileTarget.stationId;

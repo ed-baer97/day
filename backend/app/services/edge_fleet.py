@@ -332,9 +332,11 @@ def _upsert_node_memory(
     code = station_code.strip()
     if not code:
         return
+    prev = _NODES.get(code)
+    resolved_id = station_id if station_id is not None else (None if prev is None else prev.station_id)
     _NODES[code] = EdgeNodeStatus(
         station_code=code,
-        station_id=station_id,
+        station_id=resolved_id,
         current_version=current_version.strip(),
         target_version=target_version,
         channel=channel,
@@ -455,12 +457,25 @@ def publish_release(
                 row.notes = stored.notes
                 row.signature = stored.signature
 
-            for target_ring, raw_codes in (("ring0", canary_stations), ("ring1", ring1_stations)):
-                if raw_codes is None:
-                    continue
-                db.execute(delete(EdgeRingStationRecord).where(EdgeRingStationRecord.ring == target_ring))
-                cleaned_codes = list(dict.fromkeys(c.strip() for c in raw_codes if c and c.strip()))
-                for code in cleaned_codes:
+            ring_updates = {
+                ring_name: list(dict.fromkeys(c.strip() for c in raw_codes if c and c.strip()))
+                for ring_name, raw_codes in (("ring0", canary_stations), ("ring1", ring1_stations))
+                if raw_codes is not None
+            }
+            if ring_updates:
+                db.execute(
+                    delete(EdgeRingStationRecord).where(
+                        EdgeRingStationRecord.ring.in_(list(ring_updates.keys()))
+                    )
+                )
+                db.flush()
+                desired: dict[str, str] = {}
+                for ring_name in ("ring0", "ring1"):
+                    if ring_name not in ring_updates:
+                        continue
+                    for code in ring_updates[ring_name]:
+                        desired[code] = ring_name
+                for code, target_ring in desired.items():
                     existing = db.get(EdgeRingStationRecord, code)
                     if existing is None:
                         db.add(EdgeRingStationRecord(station_code=code, ring=target_ring))

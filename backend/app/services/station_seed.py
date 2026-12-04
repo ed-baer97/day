@@ -48,7 +48,7 @@ def _from_row(row: dict) -> SeedStation:
         lat=float(row["lat"]),
         lon=float(row["lon"]),
         columns_mode=str(row.get("columns_mode") or "none"),
-        columns_count=int(row.get("columns_count") or 2),
+        columns_count=2 if row.get("columns_count") is None else int(row["columns_count"]),
     )
 
 

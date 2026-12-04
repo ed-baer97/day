@@ -37,7 +37,7 @@ from app.domain.entities import TankBookAck, TankBookState
 from app.domain.errors import CalibrationRequired
 from app.domain.policy import SENSOR_POLL_SECONDS
 
-CALIBRATION_REQUIRED = "для volts нужна калибровка резервуара: POST /ingest/calibration"
+CALIBRATION_REQUIRED = "для volts нужна калибровка резервуара: PUT /ingest/calibration"
 
 
 class LevelReadingInput(Protocol):
@@ -265,13 +265,22 @@ def take_sensor_alert(target: Any) -> SensorAlert | None:
     return alert
 
 
-def _sample_due(target: Any, heard_at: datetime) -> bool:
+def _sample_due(
+    target: Any,
+    sample_at: datetime,
+    *,
+    poll_seconds: float | None = None,
+) -> bool:
     """Новый замер напряжения — не чаще sensor_poll_seconds. 0 отключает паузу."""
 
+    effective_poll = SENSOR_POLL_SECONDS if poll_seconds is None else float(poll_seconds)
     logged = getattr(target, "level_logged_at", None)
-    if logged is None or SENSOR_POLL_SECONDS <= 0:
+    if logged is None or effective_poll <= 0:
         return True
-    return (as_utc(heard_at) - as_utc(logged)).total_seconds() >= SENSOR_POLL_SECONDS
+    delta = (as_utc(sample_at) - as_utc(logged)).total_seconds()
+    if delta < 0:
+        return True
+    return delta >= effective_poll
 
 
 def _published_level(target: Any, calibration: LevelCalibration | None) -> tuple[float, float | None]:
@@ -293,6 +302,16 @@ def apply_calibration_update(target: Any, calibration: LevelCalibration) -> None
         target.actual_remainder_liters = liters
         _adopt_opening(target, liters)
     recompute_tank_book(target, capacity_liters=calibration.capacity_liters)
+    if getattr(target, "sensor_watch_liters", None) is not None:
+        actual = getattr(target, "actual_remainder_liters", None)
+        if actual is None:
+            _clear_sensor_watch(target)
+        else:
+            _set_sensor_watch(
+                target,
+                float(actual),
+                getattr(target, "last_measured_at", None) or datetime.now(timezone.utc),
+            )
 
 
 def apply_level_reading(
@@ -303,6 +322,7 @@ def apply_level_reading(
     capacity_liters: float | None = None,
     heard_at: datetime,
     recorded_at: datetime | None = None,
+    poll_seconds: float | None = None,
 ) -> tuple[bool, float, float | None]:
     """Применяет показание уровня к баку.
 
@@ -315,11 +335,21 @@ def apply_level_reading(
         if capacity_liters is not None
         else (calibration.capacity_liters if calibration is not None else getattr(target, "capacity_liters", 0.0) or 0.0)
     )
+    if body.actual_remainder_liters is None and (calibration is None or body.volts is None):
+        raise CalibrationRequired(CALIBRATION_REQUIRED)
+
+    sample_at = as_utc(recorded_at) if recorded_at is not None else as_utc(heard_at)
+    prev_logged = getattr(target, "level_logged_at", None)
+    latest_logged = (
+        sample_at
+        if prev_logged is None or sample_at >= as_utc(prev_logged)
+        else prev_logged
+    )
 
     if (
         body.volts is not None
         and body.actual_remainder_liters is None
-        and not _sample_due(target, heard_at)
+        and not _sample_due(target, sample_at, poll_seconds=poll_seconds)
     ):
         liters, percent = _published_level(target, calibration)
         target.last_measured_at = heard_at
@@ -336,7 +366,7 @@ def apply_level_reading(
         liters = percent_to_liters(percent, calibration)
         target.actual_remainder_liters = liters
         target.last_measured_at = heard_at
-        target.level_logged_at = heard_at
+        target.level_logged_at = latest_logged
         _remember_capacity(target, effective_capacity)
         _adopt_opening(target, liters)
         recompute_tank_book(target, capacity_liters=effective_capacity)
@@ -365,7 +395,7 @@ def apply_level_reading(
     _remember_capacity(target, effective_capacity)
     _adopt_opening(target, liters)
     target.last_measured_at = heard_at
-    target.level_logged_at = heard_at
+    target.level_logged_at = latest_logged
     recompute_tank_book(target, capacity_liters=effective_capacity)
     if _gauge_is_the_book(target):
         _clear_sensor_watch(target)

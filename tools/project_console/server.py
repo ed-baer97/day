@@ -9,9 +9,10 @@ import webbrowser
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -154,6 +155,19 @@ def create_console_app(
     app.state.engine = rag_engine
     app.state.pm = pm
     app.state.root_dir = config.root_dir
+
+    @app.middleware("http")
+    async def localhost_csrf_guard(request: Request, call_next):
+        if request.method == "POST":
+            sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
+            if sec_fetch == "cross-site":
+                return JSONResponse(status_code=403, content={"detail": "Cross-site POST blocked"})
+            origin = (request.headers.get("origin") or "").strip()
+            if origin:
+                origin_host = (urlparse(origin).hostname or "").lower()
+                if origin_host not in {"localhost", "127.0.0.1", "::1"}:
+                    return JSONResponse(status_code=403, content={"detail": "Cross-origin POST blocked"})
+        return await call_next(request)
 
     @app.get("/api/health")
     def health() -> dict:

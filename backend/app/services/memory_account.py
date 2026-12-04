@@ -11,6 +11,13 @@ from uuid import UUID
 from app.domain.entities import TankDevice
 from app.schemas.ingest import IngestAck
 from app.schemas.station import StationLevelSeriesOut
+from app.services.balance_log import (
+    get_event_mem as get_discrepancy_event,
+    list_events_mem as list_discrepancy_events,
+    record_reconcile,
+    resolve_event_mem as resolve_discrepancy_event,
+    snapshots_for as list_balance_snapshots,
+)
 from app.services.batch_book import (
     add_batch_event,
     by_code as get_batch_by_code,
@@ -260,6 +267,7 @@ __all__ = [
     "detach_station_user",
     "get_batch_by_code",
     "get_batch_by_id",
+    "get_discrepancy_event",
     "get_open_shift",
     "get_shift",
     "get_station",
@@ -270,8 +278,10 @@ __all__ = [
     "list_active_stations_with_tanks",
     "list_all_owners",
     "list_all_stations_with_overview",
+    "list_balance_snapshots",
     "list_batches",
     "list_cashiers_for_stations",
+    "list_discrepancy_events",
     "list_dispense_records",
     "list_level_readings",
     "list_level_series",
@@ -284,7 +294,9 @@ __all__ = [
     "list_tank_devices",
     "list_trucks",
     "open_shift",
+    "record_reconcile",
     "register_tank",
+    "resolve_discrepancy_event",
     "rotate_tank_token",
     "set_calibration",
     "tank_by_token",

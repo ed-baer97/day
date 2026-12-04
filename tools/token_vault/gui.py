@@ -366,6 +366,7 @@ class TokenVaultApp:
         self.bridge_port = self.bridge.start()
 
         self._clipboard_clear_job: str | None = None
+        self._last_copied_value: str | None = None
         self._container = ttk.Frame(self.root)
         self._container.pack(fill="both", expand=True)
 
@@ -384,6 +385,11 @@ class TokenVaultApp:
 
     def _on_close(self) -> None:
         self._closing = True
+        if self._clipboard_clear_job is not None:
+            self.root.after_cancel(self._clipboard_clear_job)
+            self._clipboard_clear_job = None
+        if self._last_copied_value is not None:
+            self._clear_clipboard_if_same(self._last_copied_value)
         self.approvals.cancel_all_pending("deny")
         self._close_all_approval_dialogs()
         self.bridge.stop()
@@ -942,6 +948,7 @@ class TokenVaultApp:
             return
         self.root.clipboard_clear()
         self.root.clipboard_append(record.value)
+        self._last_copied_value = record.value
         self.store.log_audit(
             actor="gui", action="get", secret_name=name, reason="Копирование в буфер", decision="ok"
         )
@@ -955,6 +962,7 @@ class TokenVaultApp:
 
     def _clear_clipboard_if_same(self, expected: str) -> None:
         self._clipboard_clear_job = None
+        self._last_copied_value = None
         try:
             if self.root.clipboard_get() == expected:
                 self.root.clipboard_clear()
@@ -1055,10 +1063,10 @@ class TokenVaultApp:
             self._refresh_audit_tab()
 
     def _lock_vault(self) -> None:
+        self.store.lock(actor="gui")
         self.approvals.cancel_all_pending("deny")
         self._close_all_approval_dialogs()
         self.approvals.revoke_all()
-        self.store.lock(actor="gui")
         self._show_unlock_screen()
 
 

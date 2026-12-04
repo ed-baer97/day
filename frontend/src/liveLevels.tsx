@@ -153,10 +153,11 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const ids = stationKey ? stationKey.split("|") : [];
-    const span = resolveRange(periodFromKey(selectedKey), new Date());
+    const initialSpan = resolveRange(periodFromKey(selectedKey), new Date());
     let live = true;
 
     async function load(background: boolean) {
+      const span = resolveRange(periodFromKey(selectedKey), new Date());
       if (!background) setHistoryLoading(ids.length > 0);
       if (ids.length === 0) {
         if (!live) return;
@@ -179,7 +180,7 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
     }
 
     void load(false);
-    if (!span.includesNow) {
+    if (!initialSpan.includesNow) {
       return () => {
         live = false;
       };

@@ -15,16 +15,21 @@ class DiscrepancyEvent(Base):
     __tablename__ = "discrepancy_events"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    station_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stations.id"), nullable=False)
-    tank_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tanks.id"))
+    station_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stations.id", ondelete="CASCADE"), nullable=False
+    )
+    tank_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tanks.id", ondelete="SET NULL")
+    )
     balance_snapshot_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("balance_snapshots.id")
+        UUID(as_uuid=True), ForeignKey("balance_snapshots.id", ondelete="SET NULL")
     )
     event_type: Mapped[DiscrepancyType] = mapped_column(
-        Enum(DiscrepancyType, name="discrepancy_type"), nullable=False
+        Enum(DiscrepancyType, name="discrepancy_type", native_enum=False, length=32), nullable=False
     )
     severity: Mapped[DiscrepancySeverity] = mapped_column(
-        Enum(DiscrepancySeverity, name="discrepancy_severity"), default=DiscrepancySeverity.warning
+        Enum(DiscrepancySeverity, name="discrepancy_severity", native_enum=False, length=32),
+        default=DiscrepancySeverity.warning,
     )
     delta_liters: Mapped[float | None] = mapped_column(Float)
     title: Mapped[str] = mapped_column(String(255), nullable=False)

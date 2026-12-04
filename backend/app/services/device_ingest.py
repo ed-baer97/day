@@ -7,9 +7,11 @@ import threading
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
+from app.config import get_settings
 from app.domain.calibration import LevelCalibration
 from app.domain.entities import TankBook, TankDevice, parse_dispense_meta
 from app.domain.errors import ConflictError, NotFoundError, ValidationError
+from app.domain.policy import SENSOR_POLL_SECONDS as DEFAULT_SENSOR_POLL_SECONDS
 from app.domain.tank_book import (
     apply_calibration_update,
     apply_dispense_volume,
@@ -56,7 +58,9 @@ _MAX_STATION_DISPENSES = 2_000
 
 _lock = threading.Lock()
 _books: dict[tuple[UUID, UUID], TankBook] = {}
-_seen: set[str] = set()
+_seen_levels: dict[str, UUID] = {}
+_seen_dispenses: dict[str, UUID] = {}
+_seen_receipts: dict[str, UUID] = {}
 _devices_by_token: dict[str, TankDevice] = {}
 _devices_by_tank: dict[UUID, TankDevice] = {}
 _devices_by_station: dict[UUID, list[UUID]] = {}
@@ -67,7 +71,9 @@ _receipts_by_station: dict[UUID, list[tuple[datetime, float]]] = {}
 def reset_device_ingest() -> None:
     with _lock:
         _books.clear()
-        _seen.clear()
+        _seen_levels.clear()
+        _seen_dispenses.clear()
+        _seen_receipts.clear()
         _devices_by_token.clear()
         _devices_by_tank.clear()
         _devices_by_station.clear()
@@ -76,10 +82,12 @@ def reset_device_ingest() -> None:
     invalidate_public_board_cache()
 
 
-def _remember_seen(key: str) -> None:
-    if len(_seen) >= _MAX_SEEN:
-        _seen.clear()
-    _seen.add(key)
+def _remember_seen(store: dict[str, UUID], key: str, entity_id: UUID) -> None:
+    if len(store) >= _MAX_SEEN:
+        drop_count = len(store) // 2
+        for old_key in list(store.keys())[:drop_count]:
+            store.pop(old_key, None)
+    store[key] = entity_id
 
 
 def get_tank_device(station_id: UUID, tank_id: UUID) -> TankDevice:
@@ -205,15 +213,18 @@ def update_tank_device(
         if capacity_liters is not None:
             device.capacity_liters = capacity_liters
             book = _books.get((station_id, tank_id))
-            if book is not None and book.calibration is not None:
-                current = book.calibration
-                book.calibration = LevelCalibration(
-                    capacity_liters=capacity_liters,
-                    low_volts=current.low_volts,
-                    low_percent=current.low_percent,
-                    high_volts=current.high_volts,
-                    high_percent=current.high_percent,
-                )
+            if book is not None:
+                book.capacity_liters = capacity_liters
+                if book.calibration is not None:
+                    current = book.calibration
+                    book.calibration = LevelCalibration(
+                        capacity_liters=capacity_liters,
+                        low_volts=current.low_volts,
+                        low_percent=current.low_percent,
+                        high_volts=current.high_volts,
+                        high_percent=current.high_percent,
+                    )
+                recompute_tank_book(book, capacity_liters=capacity_liters)
     persist()
     return device
 
@@ -284,6 +295,8 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
     require_calibration_points(body.low_volts, body.high_volts, body.low_percent, body.high_percent)
     with _lock:
         device = _devices_by_tank.get(tank_id)
+        if device is not None and device.station_id != station_id:
+            raise NotFoundError("резервуар не найден")
         capacity = device.capacity_liters if device is not None else body.capacity_liters
         if capacity is None:
             raise ValidationError("укажите объём резервуара на карточке")
@@ -307,18 +320,20 @@ def accept_level(body: LevelIngest) -> IngestAck:
     changed = False
     with _lock:
         book = _book(station_id, tank_id)
-        if key in _seen:
+        if key in _seen_levels:
             return ack_to_schema(
                 build_ingest_ack(
                     book,
                     message="duplicate",
                     duplicate=True,
-                    entity_id=book.level_ids.get(key),
+                    entity_id=book.level_ids.get(key) or _seen_levels.get(key),
                 )
             )
         heard_at = datetime.now(timezone.utc)
         device = _devices_by_tank.get(tank_id)
         capacity = None if device is None else device.capacity_liters
+        configured_poll = get_settings().shelly_poll_seconds
+        poll_seconds = None if configured_poll == DEFAULT_SENSOR_POLL_SECONDS else configured_poll
         changed, _, _fill = apply_level_reading(
             book,
             body,
@@ -326,13 +341,14 @@ def accept_level(body: LevelIngest) -> IngestAck:
             capacity_liters=capacity,
             heard_at=heard_at,
             recorded_at=body.recorded_at,
+            poll_seconds=poll_seconds,
         )
         publish_pending_sensor_alert(book, station_id=station_id, tank_id=tank_id)
         if not changed:
             ack = ack_to_schema(build_ingest_ack(book, message="level unchanged"))
         else:
             entity_id = uuid4()
-            _remember_seen(key)
+            _remember_seen(_seen_levels, key, entity_id)
             if len(book.level_ids) >= 2000:
                 book.level_ids.clear()
             book.level_ids[key] = entity_id
@@ -345,14 +361,20 @@ def accept_level(body: LevelIngest) -> IngestAck:
 def accept_dispense(body: DispenseIngest) -> IngestAck:
     key = dispense_event_key(body.dispenser_id, body.started_at, body.external_txn_id)
     with _lock:
-        if key in _seen:
+        if key in _seen_dispenses:
+            dup_id = _seen_dispenses[key]
             if body.tank_id is None:
-                return IngestAck(accepted=True, message="duplicate", duplicate=True)
+                return IngestAck(accepted=True, message="duplicate", duplicate=True, entity_id=dup_id)
             return ack_to_schema(
-                build_ingest_ack(_book(body.station_id, body.tank_id), message="duplicate", duplicate=True)
+                build_ingest_ack(
+                    _book(body.station_id, body.tank_id),
+                    message="duplicate",
+                    duplicate=True,
+                    entity_id=dup_id,
+                )
             )
-        _remember_seen(key)
         entity_id = uuid4()
+        _remember_seen(_seen_dispenses, key, entity_id)
         if body.tank_id is None:
             ack = IngestAck(accepted=True, message="dispense accepted", entity_id=entity_id)
         else:
@@ -450,14 +472,22 @@ def accept_receipt(body: ReceiptIngest) -> IngestAck:
     key = receipt_event_key(tank_id, body.recorded_at, body.source_event_id)
     with _lock:
         book = _book(station_id, tank_id)
-        if key in _seen:
-            return ack_to_schema(build_ingest_ack(book, message="duplicate", duplicate=True))
-        _remember_seen(key)
+        if key in _seen_receipts:
+            return ack_to_schema(
+                build_ingest_ack(
+                    book,
+                    message="duplicate",
+                    duplicate=True,
+                    entity_id=_seen_receipts[key],
+                )
+            )
+        entity_id = uuid4()
+        _remember_seen(_seen_receipts, key, entity_id)
         apply_receipt_volume(book, body.volume_liters, at=body.recorded_at)
         _receipts_by_station.setdefault(station_id, []).append(
             (_utc_dt(body.recorded_at), float(body.volume_liters))
         )
-        ack = ack_to_schema(build_ingest_ack(book, message="receipt accepted", entity_id=uuid4()))
+        ack = ack_to_schema(build_ingest_ack(book, message="receipt accepted", entity_id=entity_id))
     persist()
     return ack
 
@@ -504,7 +534,9 @@ def snapshot() -> dict:
                 }
                 for book in _books.values()
             ],
-            "seen": sorted(_seen),
+            "seen_levels": {k: str(v) for k, v in _seen_levels.items()},
+            "seen_dispenses": {k: str(v) for k, v in _seen_dispenses.items()},
+            "seen_receipts": {k: str(v) for k, v in _seen_receipts.items()},
             "dispenses": [
                 item.model_dump(mode="json")
                 for rows in _dispenses_by_station.values()
@@ -559,9 +591,24 @@ def restore_snapshot(data: dict) -> None:
                 _devices_by_token[device.token] = device
                 _devices_by_tank[device.tank_id] = device
                 _devices_by_station.setdefault(device.station_id, []).append(device.tank_id)
-        if "seen" in data:
-            _seen.clear()
-            _seen.update(str(item) for item in data["seen"])
+        if "seen_levels" in data and isinstance(data["seen_levels"], dict):
+            _seen_levels.clear()
+            for k, v in data["seen_levels"].items():
+                _seen_levels[str(k)] = UUID(str(v))
+        if "seen_dispenses" in data and isinstance(data["seen_dispenses"], dict):
+            _seen_dispenses.clear()
+            for k, v in data["seen_dispenses"].items():
+                _seen_dispenses[str(k)] = UUID(str(v))
+        if "seen_receipts" in data and isinstance(data["seen_receipts"], dict):
+            _seen_receipts.clear()
+            for k, v in data["seen_receipts"].items():
+                _seen_receipts[str(k)] = UUID(str(v))
+        if "seen" in data and isinstance(data["seen"], list):
+            for item in data["seen"]:
+                key_str = str(item)
+                _seen_levels.setdefault(key_str, uuid4())
+                _seen_dispenses.setdefault(key_str, uuid4())
+                _seen_receipts.setdefault(key_str, uuid4())
         if "books" not in data:
             return
         _books.clear()

@@ -130,18 +130,21 @@ def update_owner_account(
     cleaned = username.strip().lower()
     if not cleaned:
         raise NotFoundError("владелец не найден")
+    unique_ids: list[UUID] | None = None
+    if station_ids is not None:
+        unique_ids = list(dict.fromkeys(station_ids))
+        if not unique_ids:
+            raise ValidationError("оставьте хотя бы одну АГЗС или удалите владельца")
+    if password is not None:
+        require_owner_password(password)
     with _lock:
         owner = next((row for row in _owners if row.username == cleaned and row.kind == "owner"), None)
         if owner is None:
             raise NotFoundError("владелец не найден")
-        if station_ids is not None:
-            unique_ids = list(dict.fromkeys(station_ids))
-            if not unique_ids:
-                raise ValidationError("оставьте хотя бы одну АГЗС или удалите владельца")
+        if unique_ids is not None:
             owner.station_ids = unique_ids
             _sync(owner)
         if password is not None:
-            require_owner_password(password)
             owner.password_hash = hash_password(password)
     persist()
     return owner

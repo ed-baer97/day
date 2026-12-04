@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -479,8 +480,10 @@ class EdgeUpdater:
     def _safe_idle_check(self, *, min_quiet_sec: float) -> tuple[bool, str]:
         try:
             return self.db.is_station_idle_for_update(min_quiet_sec=min_quiet_sec)
-        except Exception:
-            return True, "база недоступна"
+        except Exception as exc:
+            if not self.db.db_path.exists():
+                return True, "база ещё не создана"
+            return False, f"база недоступна: {exc}"
 
     def _send_heartbeat(
         self,
@@ -702,8 +705,6 @@ class EdgeUpdater:
             self._installer_fn(previous_wheel)
             if restarted:
                 self._restart_fn(restart_cmd)
-            else:
-                self._write_restart_marker()
         except Exception as rb_exc:
             return self._fail_update(
                 f"{error_msg}; ошибка отката: {rb_exc}",
@@ -905,6 +906,8 @@ class EdgeUpdater:
         """Проверяет релиз на VPS и безопасно обновляет станционный узел (во время простоя, с авто-откатом)."""
         interrupted_state: UpdateProgressState | None = None
         if not check_only:
+            if self.restart_marker_path is not None:
+                self.restart_marker_path.unlink(missing_ok=True)
             prev_state = read_update_state(self.settings)
             if prev_state is not None and prev_state.in_progress:
                 resumed = self._resume_interrupted_update(
@@ -997,7 +1000,20 @@ class EdgeUpdater:
                 message=f"Доступна новая версия {manifest.version} (канал {manifest.channel})",
             )
 
-        artifact_path = self.settings.releases_dir / f"agzs_edge-{manifest.version}.whl"
+        if not re.fullmatch(r"[0-9A-Za-z._-]{1,64}", manifest.version) or ".." in manifest.version:
+            return self._fail_update(
+                f"Недопустимое имя версии артефакта: {manifest.version}",
+                target_version=manifest.version,
+                clear_interrupted=has_interrupted,
+            )
+        releases_root = self.settings.releases_dir.resolve()
+        artifact_path = (releases_root / f"agzs_edge-{manifest.version}.whl").resolve()
+        if artifact_path.parent != releases_root:
+            return self._fail_update(
+                f"Недопустимый путь артефакта для версии: {manifest.version}",
+                target_version=manifest.version,
+                clear_interrupted=has_interrupted,
+            )
         try:
             downloaded_path = self._artifact_downloader(
                 manifest.artifact_url,

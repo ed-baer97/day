@@ -123,6 +123,13 @@ def default_check_presets() -> dict[str, CommandPreset]:
             cmd=(py, "-u", "-m", "pytest", "-c", "tools/project_rag/tests/pytest.ini", "tools/project_rag/tests", "-v", "--tb=short"),
             cwd_rel=".",
         ),
+        "token_vault_tests": CommandPreset(
+            id="token_vault_tests",
+            title="Token Vault тесты (pytest)",
+            description="Тесты шифрования, хранилища, моста подтверждения и MCP-сервера",
+            cmd=(py, "-u", "-m", "pytest", "-c", "tools/token_vault/tests/pytest.ini", "tools/token_vault/tests", "-v", "--tb=short"),
+            cwd_rel=".",
+        ),
         "console_tests": CommandPreset(
             id="console_tests",
             title="Control Center тесты (pytest)",
@@ -133,8 +140,8 @@ def default_check_presets() -> dict[str, CommandPreset]:
         "ruff_check": CommandPreset(
             id="ruff_check",
             title="Линтер Python (ruff)",
-            description="Проверка стиля и импортов в backend, tools/project_rag и tools/project_console",
-            cmd=(py, "-m", "ruff", "check", "backend", "tools/project_rag", "tools/project_console"),
+            description="Проверка стиля и импортов в backend, station-edge и tools",
+            cmd=(py, "-m", "ruff", "check", "backend", "station-edge", "tools/project_rag", "tools/token_vault", "tools/project_console"),
             cwd_rel=".",
         ),
         "frontend_build": CommandPreset(
@@ -293,6 +300,8 @@ class ProcessManager:
             proc = state._proc
             state.status = "stopped"
             state.finished_at = self._now_iso()
+            if state._t0 is not None:
+                state.duration_sec = round(time.perf_counter() - state._t0, 2)
             state._proc = None
             state.pid = None
         if proc is not None:

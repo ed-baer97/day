@@ -117,11 +117,16 @@ export default function TankDeviceRows({
   }, [stationId]);
 
   useEffect(() => {
+    let alive = true;
+    let inFlight = false;
     const timer = window.setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
       const started = Date.now();
       api
         .tankDevices(stationId)
         .then((devices) => {
+          if (!alive) return;
           const byId = new Map(devices.map((device) => [device.id, device.shelly]));
           setRows((current) =>
             current.map((row) => {
@@ -131,9 +136,15 @@ export default function TankDeviceRows({
             })
           );
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
     }, 8000);
-    return () => window.clearInterval(timer);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [stationId]);
 
   async function addTank() {

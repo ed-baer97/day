@@ -7,8 +7,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter
 
 from app.schemas.common import MapOverviewOut, MapPoint
-from app.services.account import list_stations, list_trucks
-from app.services.event_log import list_events
+from app.services.account import list_discrepancy_events, list_stations, list_trucks
 
 router = APIRouter(prefix="/map", tags=["map"])
 
@@ -66,7 +65,7 @@ def map_overview() -> MapOverviewOut:
         if truck.lat is not None and truck.lon is not None
     ]
     active_trips = sum(1 for truck in trucks if truck.status in ("loading", "in_transit", "arrived", "unloading"))
-    open_events = len(list_events(unresolved_only=True))
+    open_events = len(list_discrepancy_events(unresolved_only=True))
     overview = MapOverviewOut(
         generated_at=datetime.now(timezone.utc),
         points=[*station_points, *truck_points],

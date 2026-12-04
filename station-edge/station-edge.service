@@ -6,8 +6,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=station-edge
-Group=dialout
-SupplementaryGroups=tty station-edge
+Group=station-edge
+SupplementaryGroups=tty station-edge dialout
+UMask=0007
 WorkingDirectory=/var/lib/station-edge
 EnvironmentFile=/opt/station-edge/.env
 Environment=PYTHONUNBUFFERED=1

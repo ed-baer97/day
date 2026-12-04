@@ -76,9 +76,8 @@ def overview_station_to_out(
 
 
 def require_existing_station_access(station_id: UUID, principal: Principal) -> StationCard:
-    station = get_station(station_id)
     require_station_access(station_id, principal)
-    return station
+    return get_station(station_id)
 
 
 def device_to_out(device: TankDevice, *, include_secret: bool = True) -> TankDeviceOut:
