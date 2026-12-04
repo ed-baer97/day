@@ -20,11 +20,6 @@ SENSOR_WATCH_SLIDE = timedelta(hours=4)
 # Дыра в телеметрии длиннее окна: новое окно без оценки пропущенного промежутка.
 SENSOR_WATCH_GAP = timedelta(hours=6)
 
-# Старые имена. Сверка больше не режет недостачу по фиксированным 50/150 л.
-DEFAULT_BALANCE_TOLERANCE_LITERS = SENSOR_BAND_FLOOR_LITERS
-DEFAULT_MEASUREMENT_ERROR_BAND_LITERS = SENSOR_BAND_FLOOR_LITERS
-
-
 class DiscrepancyType(str, enum.Enum):
     shortage = "shortage"
     surplus = "surplus"

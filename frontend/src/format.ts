@@ -1,5 +1,3 @@
-import type { FiscalStatus, LinkQuality, SensorStatus, SupplyStatus } from "./types";
-
 export const REGIONS = [
   "г. Актау",
   "г. Жанаозен",
@@ -37,18 +35,6 @@ export function stationRegion(station: { name?: string | null; address?: string 
     return "Мангистауский р-н";
   if (hay.includes("бейнеу") || hay.includes("боранкул") || hay.includes("bey")) return "Бейнеуский р-н";
   return "Мангистауская обл.";
-}
-
-export function fiscalBadge(status: FiscalStatus) {
-  if (status === "ok") return "ok";
-  if (status === "not_sent") return "warn";
-  return "danger";
-}
-
-export function fiscalText(status: FiscalStatus) {
-  if (status === "ok") return "сходится";
-  if (status === "not_sent") return "не передано в ОФД";
-  return "продажа без чека";
 }
 
 export function percentLabel(value: number | null | undefined): string {
@@ -120,10 +106,6 @@ export function tenge(v: number) {
   return `${Math.round(v).toLocaleString("ru-RU")} ₸`;
 }
 
-export function timeHM(iso: string) {
-  return new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-}
-
 export function timeHMS(iso?: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString("ru-RU", {
@@ -163,43 +145,6 @@ export function dispenseModeLabel(mode?: string | null): string {
   if (mode === "dose") return "Доза";
   if (mode === "recovered_stop") return "После останова";
   return mode || "—";
-}
-
-export function celsius(v?: number | null) {
-  if (v == null || Number.isNaN(v)) return "—";
-  return `${v.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} °C`;
-}
-
-/** Разница текущего объёма с предыдущим звеном, например «−80 л к отгрузке». */
-export function vsBase(current: number, base: number, what: string) {
-  const d = Math.round(current - base);
-  const text = `${d > 0 ? "+" : ""}${d.toLocaleString("ru-RU")} л`;
-  return `${text} к ${what}`;
-}
-
-export function columnLabel(code: string) {
-  const n = code.match(/(\d+)\s*$/)?.[1];
-  return n ? `Колонка №${n}` : code;
-}
-
-export function linkText(q: LinkQuality) {
-  if (q === "good") return "хорошая";
-  if (q === "fair") return "удовлетворительная";
-  return "слабая";
-}
-
-export function sensorText(s: SensorStatus) {
-  if (s === "ok") return "норма";
-  if (s === "warn") return "внимание";
-  return "нет связи";
-}
-
-export function supplyStatusText(status: SupplyStatus) {
-  if (status === "loading") return "погрузка";
-  if (status === "in_transit") return "в пути";
-  if (status === "unloading") return "слив";
-  if (status === "accepted") return "принято";
-  return "реализация";
 }
 
 export function batchStatusLabel(status?: string | null): string {

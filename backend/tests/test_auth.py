@@ -79,3 +79,33 @@ def test_ssrf_hosts_rejected():
             normalize_host(forbidden)
         assert exc.value.status_code == 422
     assert normalize_host("192.168.0.104") == "192.168.0.104"
+
+
+def test_validate_production_secrets_blocks_defaults_in_postgres():
+    from app.config import Settings
+
+    # В memory-режиме дефолтные значения допустимы для локального стенда и тестов.
+    Settings(account_store="memory").validate_production_secrets()
+
+    with pytest.raises(RuntimeError, match="ADMIN_PASSWORD"):
+        Settings(
+            account_store="postgres",
+            auth_disabled=False,
+            admin_password="lpg-admin",
+            auth_secret="strong-production-secret-123456",
+        ).validate_production_secrets()
+
+    with pytest.raises(RuntimeError, match="AUTH_SECRET"):
+        Settings(
+            account_store="postgres",
+            auth_disabled=False,
+            admin_password="StrongPassword!2026",
+            auth_secret="lpg-dev-secret-change-me",
+        ).validate_production_secrets()
+
+    Settings(
+        account_store="postgres",
+        auth_disabled=False,
+        admin_password="StrongPassword!2026",
+        auth_secret="strong-production-secret-123456",
+    ).validate_production_secrets()

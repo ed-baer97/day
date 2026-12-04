@@ -42,6 +42,7 @@ async def lifespan(_app: FastAPI):
     if not testing:
         settings = get_settings()
         if settings.use_postgres:
+            settings.validate_production_secrets()
             run_migrations()
             import_state_if_empty()
             ensure_seed_stations()

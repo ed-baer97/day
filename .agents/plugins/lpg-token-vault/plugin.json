@@ -1,0 +1,11 @@
+{
+  "name": "lpg-token-vault",
+  "displayName": "LPG Token Vault",
+  "version": "0.1.0",
+  "description": "Local encrypted token vault (AES-256-GCM + Windows DPAPI + Tkinter GUI) with human-in-the-loop approval popups for AI access to station, Shelly, and central server secrets.",
+  "suggestedPrompts": [
+    "Проверь статус локального хранилища токенов через vault_status",
+    "Покажи список сохранённых токенов заправок и Shelly через vault_list",
+    "Сохрани новый токен датчика Shelly в локальное хранилище"
+  ]
+}

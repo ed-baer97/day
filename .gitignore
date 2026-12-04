@@ -10,6 +10,7 @@ venv/
 # Node
 frontend/node_modules/
 frontend/dist/
+frontend/vite.local.config.ts
 *.log
 
 # IDE / OS
@@ -21,3 +22,7 @@ frontend/dist/
 *.sqlite
 tmp/
 tmp_*
+agzs_port_*.lock
+
+# Project RAG (local index & cache)
+.rag/

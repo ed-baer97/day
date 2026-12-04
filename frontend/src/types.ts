@@ -95,56 +95,6 @@ export interface PumpFiscal {
   ofd_last_at: string;
 }
 
-export type FiscalStatus = "ok" | "no_receipt" | "not_sent";
-
-export interface PumpFiscalCheck extends PumpFiscal {
-  /** счётчик − ККМ: продано без чека */
-  unreceipted_liters: number;
-  /** ККМ − ОФД: чеки не дошли до ОФД/КГД */
-  unsent_liters: number;
-  unsent_receipts: number;
-  status: FiscalStatus;
-}
-
-export interface FiscalCheck {
-  counter_liters: number;
-  fills: number;
-  kkm_liters: number;
-  kkm_receipts: number;
-  ofd_liters: number;
-  ofd_receipts: number;
-  ofd_amount_kzt: number;
-  unreceipted_liters: number;
-  unsent_liters: number;
-  /** всё, чего не видит КГД: без чека + не передано */
-  gap_liters: number;
-  gap_kzt: number;
-  status: FiscalStatus;
-  pumps: PumpFiscalCheck[];
-}
-
-/** Сверка АГЗС: доставка ↔ хранилище ↔ колонки */
-export interface StationBalance {
-  delivered: number;
-  storage_actual: number;
-  through_pumps: number;
-  opening: number;
-  /** opening + delivered − pumps */
-  book_remainder: number;
-  /** actual − book */
-  delta: number;
-  status: "ok" | "warn" | "shortage" | "surplus";
-}
-
-export interface FleetStats {
-  delivered_liters_day: number;
-  delivery_trips_day: number;
-  sold_liters_day: number;
-  fills_day: number;
-  trucks_in_transit: number;
-  stations_active: number;
-}
-
 export interface BatchTrailEvent {
   id: string;
   node_type: string;
@@ -163,59 +113,6 @@ export interface BatchTrail {
   };
   chain: string[];
   events: BatchTrailEvent[];
-}
-
-export type SupplyStatus = "loading" | "in_transit" | "unloading" | "accepted" | "selling";
-
-/** Одна поставка LPG: все объёмы цепочки ссылаются на supply_id. */
-export interface LpgSupply {
-  supply_id: string;
-  /** Живой рейс симуляции — объёмы на газовозе обновляются */
-  live: boolean;
-  status: SupplyStatus;
-  factory_id: string;
-  factory_name: string;
-  truck_id: string;
-  plate: string;
-  station_id: string;
-  station_name: string;
-  tank_id: string;
-  tank_code: string;
-  shipped_at: string;
-  waybill: string;
-  shipped_liters: number;
-  shipped_temp_c: number;
-  route_name: string;
-  departed_at: string | null;
-  arrived_at: string | null;
-  delivered_liters: number | null;
-  truck_temp_c: number | null;
-  gps_lat: number | null;
-  gps_lon: number | null;
-  gps_at: string | null;
-  gps_status: SensorStatus;
-  quantity_sensor: SensorStatus;
-  temp_sensor: SensorStatus;
-  accepted_liters: number | null;
-  accepted_at: string | null;
-  dispensed_liters: number;
-  fiscal_liters: number;
-  fiscal_receipts: number;
-  fiscal_amount_kzt: number;
-  fiscal_period: string;
-  fiscal_updated_at: string | null;
-  operations: SupplyOperation[];
-}
-
-export interface SupplyOperation {
-  id: string;
-  pump_code: string;
-  volume_liters: number;
-  price_kzt_per_liter: number;
-  amount_kzt: number;
-  occurred_at: string;
-  state: "done" | "pouring";
-  link_status: SensorStatus;
 }
 
 export interface DiscrepancyEvent {

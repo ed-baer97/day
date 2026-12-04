@@ -30,10 +30,6 @@ class Settings(BaseSettings):
     # Публичный адрес сайта для карточки резервуара и скрипта Shelly.
     public_base_url: str = "http://localhost:8000"
 
-    # Не используются сверкой. Полоса датчика: max(100 л, 2% ёмкости) в domain.balance.
-    balance_tolerance_liters: float = 50.0
-    measurement_error_band_liters: float = 150.0
-
     # Пусто — анонимный доступ закрыт (приёму нужен токен устройства или сессия админа).
     # ALLOW_ANONYMOUS_INGEST=true — только для локального стенда и тестов.
     ingest_token: str = ""
@@ -73,6 +69,21 @@ class Settings(BaseSettings):
     @property
     def ingest_level_url(self) -> str:
         return f"{self.public_base_url.rstrip('/')}{self.ingest_level_path}"
+
+    def validate_production_secrets(self) -> None:
+        """Запрещает запуск в postgres-режиме с дефолтными паролем админа или секретом подписи."""
+        if not self.use_postgres or self.auth_disabled:
+            return
+        if self.admin_password == "lpg-admin" or len(self.admin_password.strip()) < 8:
+            raise RuntimeError(
+                "Небезопасный ADMIN_PASSWORD для ACCOUNT_STORE=postgres: "
+                "задайте собственный пароль длиной не менее 8 символов в .env"
+            )
+        if self.auth_secret == "lpg-dev-secret-change-me" or len(self.auth_secret.strip()) < 16:
+            raise RuntimeError(
+                "Небезопасный AUTH_SECRET для ACCOUNT_STORE=postgres: "
+                "задайте собственный секрет длиной не менее 16 символов в .env"
+            )
 
 
 @lru_cache

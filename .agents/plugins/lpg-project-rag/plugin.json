@@ -1,0 +1,11 @@
+{
+  "name": "lpg-project-rag",
+  "displayName": "LPG Project RAG",
+  "version": "0.2.0",
+  "description": "Local hybrid RAG (SQLite FTS5 + intfloat/multilingual-e5-large + AST dependency graph) for fast AI navigation across the LPG Digital Trail codebase and docs.",
+  "suggestedPrompts": [
+    "Покажи живую карту архитектуры проекта и основные эндпоинты через rag_map",
+    "Найди, как устроена сверка книжного и фактического остатка резервуара",
+    "Покажи зависимости и связанные документы для station-edge/agzs_edge/updater.py"
+  ]
+}

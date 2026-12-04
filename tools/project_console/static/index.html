@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Цифровой след LPG · Project Control Center</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">LPG</div>
+      <div>
+        <div class="brand-title">Цифровой след LPG · Control Center</div>
+        <div class="brand-sub" id="ragModelBadge">Загрузка состояния RAG…</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="pill" id="gitBranchPill">git: —</span>
+      <button class="btn" id="btnReindex" title="Инкрементально обновить индекс RAG">↻ Переиндексировать</button>
+      <button class="btn btn-ghost" id="btnTheme" title="Переключить тему">◐ Тема</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="overview">Обзор и карта</button>
+    <button class="tab" data-tab="search">RAG-поиск</button>
+    <button class="tab" data-tab="graph">Граф зависимостей</button>
+    <button class="tab" data-tab="adrs">ADR и знания</button>
+    <button class="tab" data-tab="ops">Сервисы и тесты</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: OVERVIEW -->
+    <section class="panel active" id="tab-overview">
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <h3>Подсистемы репозитория</h3>
+            <span class="muted" id="lastIndexedLabel">—</span>
+          </div>
+          <div id="subsystemsList" class="bar-list"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Ядерные модули (fan-in)</h3>
+            <span class="muted">Клик — открыть связи</span>
+          </div>
+          <div id="coreModulesList" class="list-compact"></div>
+        </article>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <h3>FastAPI эндпоинты</h3>
+            <span class="badge" id="endpointsCountBadge">0</span>
+          </div>
+          <div id="endpointsList" class="scroll-box list-compact"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Статус Git и последние коммиты</h3>
+            <span class="badge" id="gitChangesBadge">0</span>
+          </div>
+          <div id="gitPanel" class="scroll-box"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 2: RAG SEARCH -->
+    <section class="panel" id="tab-search">
+      <article class="card">
+        <form id="searchForm" class="search-bar">
+          <input
+            type="text"
+            id="searchInput"
+            placeholder="Спросите на русском или английском (например: как считается расхождение баланса резервуара, OutboxSyncWorker)…"
+            autocomplete="off"
+          />
+          <select id="searchMode">
+            <option value="semantic">Гибридный поиск</option>
+            <option value="symbol">Поиск символа</option>
+          </select>
+          <select id="searchSubsystem">
+            <option value="all">Все подсистемы</option>
+            <option value="backend">backend</option>
+            <option value="frontend">frontend</option>
+            <option value="station-edge">station-edge</option>
+            <option value="adr">adr</option>
+            <option value="deploy">deploy</option>
+            <option value="tools">tools</option>
+            <option value="root">root</option>
+          </select>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="searchTests" />
+            <span>Тесты</span>
+          </label>
+          <button type="submit" class="btn btn-primary">Найти</button>
+        </form>
+        <div class="chips">
+          <button class="chip" data-q="как рассчитывается расхождение баланса резервуара">Баланс резервуара</button>
+          <button class="chip" data-q="блокировка кнопок колонки при обновлении">Обновление station-edge</button>
+          <button class="chip" data-q="калибровка датчика Холла Shelly Plus Uni">Калибровка Shelly</button>
+          <button class="chip" data-q="авторизация ролей admin owner cashier">Роли и доступ</button>
+        </div>
+      </article>
+
+      <div id="searchMeta" class="muted search-meta"></div>
+      <div id="searchResults" class="results-stack"></div>
+    </section>
+
+    <!-- TAB 3: DEPENDENCY GRAPH -->
+    <section class="panel" id="tab-graph">
+      <div class="graph-toolbar card">
+        <div class="row-gap">
+          <label>Подсистема:
+            <select id="graphSubsystem">
+              <option value="all">Все подсистемы</option>
+              <option value="backend" selected>backend</option>
+              <option value="frontend">frontend</option>
+              <option value="station-edge">station-edge</option>
+              <option value="tools">tools</option>
+            </select>
+          </label>
+          <label>Узлов:
+            <select id="graphMaxNodes">
+              <option value="40">40</option>
+              <option value="70" selected>70</option>
+              <option value="120">120</option>
+            </select>
+          </label>
+          <button class="btn" id="btnReloadGraph">Обновить граф</button>
+        </div>
+        <div class="legend">
+          <span class="dot dot-backend"></span>backend
+          <span class="dot dot-frontend"></span>frontend
+          <span class="dot dot-edge"></span>station-edge
+          <span class="dot dot-tools"></span>tools
+        </div>
+      </div>
+
+      <div class="graph-layout">
+        <div class="card graph-canvas-wrap">
+          <svg id="depGraphSvg" viewBox="0 0 920 620"></svg>
+        </div>
+        <aside class="card inspector" id="fileInspector">
+          <h3>Инспектор модуля</h3>
+          <p class="muted">Кликните на любой узел графа или выберите модуль из обзора, чтобы увидеть его импорты, обратные зависимости, символы и семантически близкие файлы.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 4: ADRs -->
+    <section class="panel" id="tab-adrs">
+      <div class="adr-layout">
+        <aside class="card">
+          <div class="card-head">
+            <h3>Архитектурные решения</h3>
+            <button class="btn btn-primary btn-sm" id="btnNewAdr">+ Новый ADR</button>
+          </div>
+          <div id="adrList" class="list-compact"></div>
+        </aside>
+
+        <article class="card adr-viewer" id="adrViewer">
+          <p class="muted">Выберите ADR из списка слева или создайте новую запись.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- TAB 5: SERVICES & CHECKS -->
+    <section class="panel" id="tab-ops">
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <h3>Локальные сервисы</h3>
+            <span class="muted">127.0.0.1</span>
+          </div>
+          <div id="servicesList" class="ops-stack"></div>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>Проверки и автотесты</h3>
+            <span class="muted">Whitelist команд</span>
+          </div>
+          <div id="checksList" class="ops-stack"></div>
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-head">
+          <h3 id="logTitle">Журнал вывода</h3>
+          <span class="badge" id="logStatusBadge">idle</span>
+        </div>
+        <pre class="log-box" id="logViewer">Выберите сервис или проверку и нажмите «Лог» / «Запустить»…</pre>
+      </article>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
