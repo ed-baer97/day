@@ -155,8 +155,16 @@ class RagEngine:
         self.config = config or RagConfig.from_env()
         self.store = RagStore(self.config.db_path)
         self.embedder = embedder or create_embedder(self.config)
+        # model_id, last_indexed_at, chunk ids, paths, subsystems, kinds, is_test, matrix
         self._vec_cache: tuple[
-            str, list[str], list[str], list[str], list[str], np.ndarray, np.ndarray
+            str,
+            str,
+            list[str],
+            list[str],
+            list[str],
+            list[str],
+            np.ndarray,
+            np.ndarray,
         ] | None = None
 
     def scan_workspace(self) -> dict[str, tuple[float, int]]:
@@ -204,8 +212,16 @@ class RagEngine:
         *,
         reembed_stale: bool = True,
         skip_if_locked: bool = False,
+        embed: bool = True,
     ) -> dict:
-        """Incrementally (or fully with force=True) index the workspace."""
+        """Incrementally (or fully with force=True) index the workspace.
+
+        ``embed=False`` updates chunks, FTS and the import graph without calling the
+        embedding model. Query paths use that so an MCP request is not blocked on
+        passage embedding; ``index()`` / ``rag_reindex`` still compute vectors.
+        """
+        if not embed:
+            reembed_stale = False
         t0 = time.perf_counter()
         lock_path = self.config.db_path.with_suffix(".lock")
         lock_timeout = 0.0 if skip_if_locked else 30.0
@@ -272,21 +288,23 @@ class RagEngine:
                 nonlocal indexed_count
                 if not batch_files:
                     return
-                if batch_chunks:
+                write_embeddings = embed and bool(batch_chunks)
+                if write_embeddings:
                     passages = [_passage_text(c) for c in batch_chunks]
                     all_embeddings = self.embedder.embed_passages(passages)
                 else:
-                    all_embeddings = np.zeros((0, self.embedder.dim), dtype=np.float32)
+                    all_embeddings = np.zeros((0, 0), dtype=np.float32)
 
                 offset = 0
                 with self.store.session() as conn:
                     for fmeta, fchunks, fsyms, fedges, fmounts in batch_files:
                         count = len(fchunks)
-                        if count:
+                        file_write = write_embeddings and count > 0
+                        if file_write:
                             f_emb = all_embeddings[offset : offset + count]
                             offset += count
                         else:
-                            f_emb = np.zeros((0, self.embedder.dim), dtype=np.float32)
+                            f_emb = np.zeros((0, 0), dtype=np.float32)
                         self.store.replace_file_data(
                             file_meta=fmeta,
                             chunks=fchunks,
@@ -296,6 +314,7 @@ class RagEngine:
                             model_id=self.embedder.model_id,
                             conn=conn,
                             router_mounts=fmounts,
+                            write_embeddings=file_write,
                         )
                         indexed_count += 1
                 batch_files.clear()
@@ -346,7 +365,7 @@ class RagEngine:
                 resolve_endpoint_prefixes(self.store)
 
             with self.store.session() as conn:
-                if (reembed_stale or prev_model is None) and not degraded:
+                if embed and (reembed_stale or prev_model is None) and not degraded:
                     self.store.set_meta("embedding_model", self.embedder.model_id, conn=conn)
                 self.store.set_meta("last_indexed_at", now_iso, conn=conn)
             self._vec_cache = None
@@ -375,12 +394,15 @@ class RagEngine:
     def _embedder_degraded(self) -> bool:
         return bool(getattr(self.embedder, "is_fallback", False))
 
-    def ensure_fresh(self, *, check_model: bool = True) -> dict | None:
+    def ensure_fresh(self, *, check_model: bool = True, embed: bool = True) -> dict | None:
         """Check mtimes/sizes and incrementally re-index only if changes are detected.
 
         A model switch is never migrated implicitly: two processes configured with different
         models (e.g. a stale MCP server and the CLI) would otherwise re-embed the whole index
         back and forth. Migration happens only via an explicit ``index()`` / ``rag_reindex``.
+
+        ``embed=False`` refreshes text, symbols and edges without passage embeddings.
+        MCP query tools use that so a request does not wait on the ONNX model.
         """
         scanned = self.scan_workspace()
         db_files = self.store.get_files_map()
@@ -392,38 +414,56 @@ class RagEngine:
         # Chunks embedded while the model was unavailable (hash fallback) get repaired here.
         needs_repair = (
             check_model
+            and embed
             and same_model
             and prev_model is not None
             and self.store.count_chunks_needing_embedding(self.embedder.model_id) > 0
         )
         if changed or deleted or needs_repair:
-            return self.index(force=False, reembed_stale=check_model and same_model)
+            return self.index(
+                force=False,
+                reembed_stale=embed and check_model and same_model,
+                embed=embed,
+            )
         return None
+
+    def _index_token(self) -> str:
+        return self.store.get_meta("last_indexed_at") or ""
 
     def _get_vector_cache(
         self,
     ) -> tuple[list[str], list[str], list[str], list[str], np.ndarray, np.ndarray]:
-        if self._vec_cache is not None and self._vec_cache[0] == self.embedder.model_id:
+        token = self._index_token()
+        if (
+            self._vec_cache is not None
+            and self._vec_cache[0] == self.embedder.model_id
+            and self._vec_cache[1] == token
+        ):
             return (
-                self._vec_cache[1],
                 self._vec_cache[2],
                 self._vec_cache[3],
                 self._vec_cache[4],
                 self._vec_cache[5],
                 self._vec_cache[6],
+                self._vec_cache[7],
             )
         chunk_ids, rel_paths, subsystems, kinds, is_tests, mat = (
             self.store.load_embeddings_with_meta(self.embedder.model_id)
         )
-        self._vec_cache = (
-            self.embedder.model_id,
-            chunk_ids,
-            rel_paths,
-            subsystems,
-            kinds,
-            is_tests,
-            mat,
-        )
+        token_after = self._index_token()
+        if token_after == token:
+            self._vec_cache = (
+                self.embedder.model_id,
+                token,
+                chunk_ids,
+                rel_paths,
+                subsystems,
+                kinds,
+                is_tests,
+                mat,
+            )
+        else:
+            self._vec_cache = None
         return chunk_ids, rel_paths, subsystems, kinds, is_tests, mat
 
     def search(
@@ -437,10 +477,11 @@ class RagEngine:
         max_per_file: int = 2,
         top_k: int = 8,
         auto_refresh: bool = True,
+        refresh_embeddings: bool = True,
     ) -> dict:
         """Run hybrid BM25 + semantic vector search with RRF and symbol/path boost."""
         if auto_refresh:
-            self.ensure_fresh()
+            self.ensure_fresh(embed=refresh_embeddings)
 
         effective_tests = include_tests or bool(_TEST_QUERY_RE.search(query))
         effective_max_per_file = max(1, int(max_per_file))
@@ -591,10 +632,11 @@ class RagEngine:
         subsystem: str | None = None,
         limit: int = 10,
         auto_refresh: bool = True,
+        refresh_embeddings: bool = True,
     ) -> dict:
         """Find symbol definitions and their import relationships."""
         if auto_refresh:
-            self.ensure_fresh(check_model=False)
+            self.ensure_fresh(check_model=False, embed=refresh_embeddings)
         matches = self.store.query_symbols(name=name, subsystem=subsystem, limit=limit)
         enriched = []
         edge_cache: dict[str, tuple[list[dict], list[dict]]] = {}
@@ -626,10 +668,11 @@ class RagEngine:
         rel_path: str,
         top_k: int = 6,
         auto_refresh: bool = True,
+        refresh_embeddings: bool = True,
     ) -> dict:
         """Return imports, reverse importers, symbols, and semantically similar files."""
         if auto_refresh:
-            self.ensure_fresh()
+            self.ensure_fresh(embed=refresh_embeddings)
         norm_path = rel_path.replace("\\", "/").lstrip("./")
         imports, imported_by = self.store.get_file_edges(norm_path)
         syms = self.store.query_symbols(rel_path=norm_path, limit=40)
@@ -685,10 +728,11 @@ class RagEngine:
         self,
         subsystem: str | None = None,
         auto_refresh: bool = True,
+        refresh_embeddings: bool = True,
     ) -> dict:
         """Return a live architectural map of the repository."""
         if auto_refresh:
-            self.ensure_fresh(check_model=False)
+            self.ensure_fresh(check_model=False, embed=refresh_embeddings)
         return build_live_map(self.store, subsystem=subsystem)
 
     def status(self) -> dict:

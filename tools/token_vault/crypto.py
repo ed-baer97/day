@@ -50,13 +50,15 @@ def derive_kek(
     """Выводит 256-битный ключ обёртки (KEK) из мастер-пароля через scrypt."""
     if not password:
         raise ValueError("Мастер-пароль не может быть пустым")
+    # scrypt занимает около 128 * N * r байт. Запас нужен, если в метаданных параметры выше текущих.
+    needed = 128 * n * r
     return hashlib.scrypt(
         password.encode("utf-8"),
         salt=salt,
         n=n,
         r=r,
         p=p,
-        maxmem=64 * 1024 * 1024,
+        maxmem=max(64 * 1024 * 1024, needed + 8 * 1024 * 1024),
         dklen=KEY_LEN,
     )
 
@@ -78,14 +80,30 @@ def decrypt_bytes(key: bytes, nonce: bytes, ciphertext: bytes, aad: bytes = b"")
         raise VaultCryptoError("Неверный ключ или повреждённые данные") from exc
 
 
-def wrap_dek_with_password(dek: bytes, password: str, salt: bytes) -> str:
+def wrap_dek_with_password(
+    dek: bytes,
+    password: str,
+    salt: bytes,
+    *,
+    n: int = SCRYPT_N,
+    r: int = SCRYPT_R,
+    p: int = SCRYPT_P,
+) -> str:
     """Оборачивает DEK ключом, полученным из мастер-пароля. Возвращает base64-строку."""
-    kek = derive_kek(password, salt)
+    kek = derive_kek(password, salt, n=n, r=r, p=p)
     nonce, ct = encrypt_bytes(kek, dek, aad=_DEK_AAD)
     return base64.b64encode(nonce + ct).decode("ascii")
 
 
-def unwrap_dek_with_password(wrapped_b64: str, password: str, salt: bytes) -> bytes:
+def unwrap_dek_with_password(
+    wrapped_b64: str,
+    password: str,
+    salt: bytes,
+    *,
+    n: int = SCRYPT_N,
+    r: int = SCRYPT_R,
+    p: int = SCRYPT_P,
+) -> bytes:
     """Извлекает DEK с помощью мастер-пароля."""
     try:
         raw = base64.b64decode(wrapped_b64.encode("ascii"), validate=True)
@@ -94,7 +112,7 @@ def unwrap_dek_with_password(wrapped_b64: str, password: str, salt: bytes) -> by
     if len(raw) <= NONCE_LEN:
         raise VaultCryptoError("Повреждённый контейнер ключа")
     nonce, ct = raw[:NONCE_LEN], raw[NONCE_LEN:]
-    kek = derive_kek(password, salt)
+    kek = derive_kek(password, salt, n=n, r=r, p=p)
     dek = decrypt_bytes(kek, nonce, ct, aad=_DEK_AAD)
     if len(dek) != KEY_LEN:
         raise VaultCryptoError("Некорректная длина ключа DEK")

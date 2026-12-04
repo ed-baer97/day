@@ -271,19 +271,25 @@ class McpServer:
                 docs_only=bool(args.get("docs_only", False)),
                 max_per_file=int(args.get("max_per_file", 2)),
                 top_k=int(args.get("top_k", 8)),
+                refresh_embeddings=False,
             )
         if name == "rag_symbol":
             return self.engine.find_symbol(
                 name=str(args["name"]),
                 subsystem=args.get("subsystem"),
                 limit=int(args.get("limit", 10)),
+                refresh_embeddings=False,
             )
         if name == "rag_map":
-            return self.engine.repo_map(subsystem=args.get("subsystem"))
+            return self.engine.repo_map(
+                subsystem=args.get("subsystem"),
+                refresh_embeddings=False,
+            )
         if name == "rag_related":
             return self.engine.related_files(
                 rel_path=str(args["rel_path"]),
                 top_k=int(args.get("top_k", 6)),
+                refresh_embeddings=False,
             )
         if name == "rag_status":
             return self.engine.status()

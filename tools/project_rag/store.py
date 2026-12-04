@@ -411,6 +411,8 @@ class RagStore:
         embeddings: np.ndarray,
         model_id: str,
         router_mounts: list[RouterMountRecord] | None = None,
+        *,
+        write_embeddings: bool = True,
     ) -> None:
         self._delete_file_rows(conn, [file_meta.rel_path])
         conn.execute(
@@ -458,13 +460,14 @@ class RagStore:
                 ],
             )
             dim = int(embeddings.shape[1]) if embeddings.size else 0
-            conn.executemany(
-                "INSERT INTO chunk_embeddings(chunk_id, model_id, dim, vector) VALUES(?, ?, ?, ?)",
-                [
-                    (c.chunk_id, model_id, dim, embeddings[i].astype(np.float32).tobytes())
-                    for i, c in enumerate(chunks)
-                ],
-            )
+            if write_embeddings:
+                conn.executemany(
+                    "INSERT INTO chunk_embeddings(chunk_id, model_id, dim, vector) VALUES(?, ?, ?, ?)",
+                    [
+                        (c.chunk_id, model_id, dim, embeddings[i].astype(np.float32).tobytes())
+                        for i, c in enumerate(chunks)
+                    ],
+                )
         if symbols:
             conn.executemany(
                 "INSERT INTO symbols(symbol_id, rel_path, subsystem, kind, name, qualified_name, "
@@ -508,6 +511,8 @@ class RagStore:
         model_id: str,
         conn: sqlite3.Connection | None = None,
         router_mounts: list[RouterMountRecord] | None = None,
+        *,
+        write_embeddings: bool = True,
     ) -> None:
         """Atomically replace all index rows for one file."""
         if conn is not None:
@@ -520,6 +525,7 @@ class RagStore:
                 embeddings,
                 model_id,
                 router_mounts=router_mounts,
+                write_embeddings=write_embeddings,
             )
             return
         with self.session() as owned_conn:
@@ -532,6 +538,7 @@ class RagStore:
                 embeddings,
                 model_id,
                 router_mounts=router_mounts,
+                write_embeddings=write_embeddings,
             )
 
     def count_chunks_needing_embedding(self, model_id: str) -> int:
@@ -549,7 +556,7 @@ class RagStore:
         """Return only chunks that lack an embedding for model_id."""
         with self.session() as conn:
             rows = conn.execute(
-                "SELECT c.chunk_id, c.rel_path, c.summary, c.content "
+                "SELECT c.chunk_id, c.rel_path, c.summary, c.content, c.symbol_name, c.kind "
                 "FROM chunks c "
                 "LEFT JOIN chunk_embeddings ce ON ce.chunk_id = c.chunk_id "
                 "WHERE ce.chunk_id IS NULL OR ce.model_id != ? "

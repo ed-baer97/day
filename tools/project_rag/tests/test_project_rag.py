@@ -868,3 +868,66 @@ def test_cli_formatting_for_symbol_related_and_map(
     )
     rel_json = json.loads(capsys.readouterr().out)
     assert rel_json["rel_path"] == "frontend/src/api/client.ts"
+
+
+def test_reembed_rows_keep_symbol_fields_and_cache_follows_index_token(mini_repo: Path) -> None:
+    cfg = RagConfig(root_dir=mini_repo, embedding_backend="hash")
+    engine = RagEngine(config=cfg)
+    engine.index()
+    pending = engine.store.load_chunks_needing_embedding("missing-model")
+    assert pending
+    assert all("symbol_name" in row and "kind" in row for row in pending)
+    assert any(row["symbol_name"] and row["kind"] for row in pending)
+
+    engine.search("sensor_band_liters")
+    assert engine._vec_cache is not None
+    previous = engine._vec_cache[1]
+    engine.store.set_meta("last_indexed_at", "2099-01-01T00:00:00+00:00")
+    engine.search("sensor_band_liters", auto_refresh=False)
+    assert engine._vec_cache is not None
+    assert engine._vec_cache[1] == "2099-01-01T00:00:00+00:00"
+    assert engine._vec_cache[1] != previous
+
+
+def test_mcp_query_refreshes_text_without_passage_embeddings(mini_repo: Path) -> None:
+    from tools.project_rag.mcp_server import McpServer
+
+    cfg = RagConfig(root_dir=mini_repo, embedding_backend="hash")
+    engine = RagEngine(config=cfg)
+    engine.index()
+    model_before = engine.store.get_meta("embedding_model")
+    calls = {"passages": 0}
+    real_embed = engine.embedder.embed_passages
+
+    def _count_passages(texts: list[str]):
+        calls["passages"] += 1
+        return real_embed(texts)
+
+    engine.embedder.embed_passages = _count_passages  # type: ignore[method-assign]
+
+    target = mini_repo / "station-edge" / "agzs_edge" / "sync.py"
+    original = target.read_text(encoding="utf-8")
+    target.write_text(original.replace("return 0", "return 0  # mcp-refresh-marker"), encoding="utf-8")
+    os.utime(target, (time.time() + 5, time.time() + 5))
+
+    server = McpServer(engine)
+    resp = server.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "rag_search", "arguments": {"query": "mcp-refresh-marker", "top_k": 15}},
+        }
+    )
+    assert resp is not None
+    assert resp["result"]["isError"] is False
+    chunks = engine.store.get_chunks_for_files(["station-edge/agzs_edge/sync.py"])
+    assert any("mcp-refresh-marker" in c["content"] for c in chunks)
+    assert calls["passages"] == 0
+    assert engine.store.get_meta("embedding_model") == model_before
+    pending = engine.store.count_chunks_needing_embedding(engine.embedder.model_id)
+    total = engine.store.get_stats()["chunks"]
+    assert 0 < pending < total
+    text = resp["result"]["content"][0]["text"]
+    assert "sync.py" in text
+

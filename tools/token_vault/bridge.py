@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -201,6 +202,33 @@ class ApprovalManager:
             if self._on_grants_changed is not None:
                 self._on_grants_changed()
         return decision
+
+
+def _process_alive(pid: int) -> bool:
+    """Проверяет, что процесс ещё жив, не посылая ему сигнал."""
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        # Отдельный объект WinDLL, чтобы не затирать argtypes у ctypes.windll.kernel32.
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        # PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = kernel32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return False
+        kernel32.CloseHandle(handle)
+        return True
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
 
 
 def bridge_info_path(vault_dir: Path | None = None) -> Path:
@@ -735,10 +763,16 @@ class VaultBridgeClient:
             host = str(info["host"])
             port = int(info["port"])
             token = str(info["token"])
+            pid = int(info["pid"])
         except Exception as exc:
             raise VaultBridgeError(f"Повреждён файл подключения моста {path}") from exc
         if host != "127.0.0.1" or not (1 <= port <= 65535) or not token:
             raise VaultBridgeError(f"Недопустимые параметры подключения моста в {path}")
+        if not _process_alive(pid):
+            raise VaultBridgeError(
+                "GUI-хранилище токенов не запущено: процесс моста уже завершился. "
+                "Запустите окно командой python -m tools.token_vault и разблокируйте сейф."
+            )
         return f"http://{host}:{port}", token
 
     def _request(

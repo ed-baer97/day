@@ -66,7 +66,7 @@ def test_vault_store_lifecycle_and_dotenv_import(tmp_path: Path) -> None:
     store = VaultStore(vault_dir=tmp_path)
     assert not store.exists()
 
-    store.initialize("master-123", enable_dpapi=dpapi_available())
+    store.initialize("master-pass-123", enable_dpapi=dpapi_available())
     assert store.exists()
     assert store.is_unlocked()
     if dpapi_available():
@@ -121,9 +121,9 @@ def test_vault_store_lifecycle_and_dotenv_import(tmp_path: Path) -> None:
         assert store.unlock_with_dpapi()
         store.lock()
 
-    store.change_password("master-123", "new-master-456")
+    store.change_password("master-pass-123", "new-master-456")
     store.lock()
-    assert not store.unlock_with_password("master-123")
+    assert not store.unlock_with_password("master-pass-123")
     assert store.unlock_with_password("new-master-456")
     assert store.get_secret("shelly/agzs-01/tank-1").value == "tok-shelly-abc"
 
@@ -698,3 +698,44 @@ def test_change_password_locked_vault_dotenv_quotes_and_bad_jsonrpc_params(tmp_p
         }
     )
     assert resp_bad_args is not None and resp_bad_args["result"]["isError"] is True
+
+
+def test_password_policy_stored_kdf_and_legacy_meta(tmp_path: Path) -> None:
+    import sqlite3
+
+    from tools.token_vault.store import MIN_MASTER_PASSWORD_LEN, kdf_params_from_meta
+
+    store = VaultStore(vault_dir=tmp_path)
+    with pytest.raises(ValueError, match=str(MIN_MASTER_PASSWORD_LEN)):
+        store.initialize("elevenchars")
+    assert not store.exists()
+
+    store.initialize("master-pass-123", enable_dpapi=False)
+    with sqlite3.connect(store.db_path) as conn:
+        meta = dict(conn.execute("SELECT key, value FROM vault_meta"))
+    assert meta["kdf_n"] == "32768"
+    assert meta["kdf_r"] == "8"
+    assert meta["kdf_p"] == "1"
+    assert kdf_params_from_meta({"kdf_n": None, "kdf_r": None, "kdf_p": None}) == (2**15, 8, 1)
+
+    with sqlite3.connect(store.db_path) as conn:
+        conn.execute("DELETE FROM vault_meta WHERE key IN ('kdf_n', 'kdf_r', 'kdf_p')")
+    store.lock()
+    assert store.unlock_with_password("master-pass-123") is True
+
+    with pytest.raises(ValueError, match=str(MIN_MASTER_PASSWORD_LEN)):
+        store.change_password("master-pass-123", "short-pass")
+
+
+def test_bridge_client_rejects_dead_pid(tmp_path: Path) -> None:
+    info_path = tmp_path / "bridge.json"
+    info_path.write_text(
+        json.dumps(
+            {"host": "127.0.0.1", "port": 9, "token": "dead-token", "pid": 2_147_483_647}
+        ),
+        encoding="utf-8",
+    )
+    client = VaultBridgeClient(vault_dir=tmp_path, timeout_sec=1.0)
+    with pytest.raises(VaultBridgeError, match="завершился"):
+        client.status()
+

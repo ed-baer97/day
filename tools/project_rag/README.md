@@ -60,5 +60,5 @@ python tools/project_rag/cli.py install-hooks
 - `PROJECT_RAG_ROOT` — переопределить корень репозитория.
 - `PROJECT_RAG_DB` — путь к SQLite-базе индекса (по умолчанию `<root>/.rag/index.db`).
 - `PROJECT_RAG_EMBEDDER` — `auto` (по умолчанию), `fastembed` или `hash` (облегчённый режим без модели).
-- `PROJECT_RAG_MODEL` — модель `fastembed` (по умолчанию `intfloat/multilingual-e5-large`). Смена модели помечает векторы устаревшими; следующий `index` или поисковый запрос пересчитывает их. Первый запуск скачивает ONNX-веса (~2.2 ГБ) в `.rag/models`.
+- `PROJECT_RAG_MODEL` — модель `fastembed` (по умолчанию `intfloat/multilingual-e5-large`). Смена модели не пересчитывается поисковым запросом: индекс переносится явным `index` / `rag_reindex`. Запросы MCP при грязных файлах обновляют текстовый индекс и не вызывают эмбеддер; векторы считает `index` и git-хук. Первый запуск скачивает ONNX-веса (~2.2 ГБ) в `.rag/models`.
 - `PROJECT_RAG_CACHE_DIR` — каталог кеша моделей ONNX.

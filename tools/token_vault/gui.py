@@ -17,6 +17,7 @@ from tools.token_vault.bridge import (
 )
 from tools.token_vault.crypto import VaultCryptoError, dpapi_available, generate_token
 from tools.token_vault.store import (
+    MIN_MASTER_PASSWORD_LEN,
     SecretRecord,
     VaultLockedError,
     VaultNotFoundError,
@@ -472,11 +473,11 @@ class TokenVaultApp:
 
         pw1 = tk.StringVar()
         pw2 = tk.StringVar()
-        use_dpapi = tk.BooleanVar(value=dpapi_available())
+        use_dpapi = tk.BooleanVar(value=False)
 
         form = ttk.Frame(box)
         form.pack(fill="x")
-        ttk.Label(form, text="Мастер-пароль (мин. 6 символов):").grid(row=0, column=0, sticky="w", pady=4)
+        ttk.Label(form, text=f"Мастер-пароль (мин. {MIN_MASTER_PASSWORD_LEN} символов):").grid(row=0, column=0, sticky="w", pady=4)
         e1 = ttk.Entry(form, textvariable=pw1, show="•", width=34)
         e1.grid(row=0, column=1, padx=(10, 0), pady=4)
         ttk.Label(form, text="Повторите мастер-пароль:").grid(row=1, column=0, sticky="w", pady=4)
@@ -486,7 +487,10 @@ class TokenVaultApp:
         if dpapi_available():
             ttk.Checkbutton(
                 box,
-                text="Разрешить быстрый вход через Windows DPAPI (для текущей учётной записи)",
+                text=(
+                    "Разрешить быстрый вход через Windows DPAPI. "
+                    "Любая программа этой учётной записи сможет расшифровать сейф без мастер-пароля."
+                ),
                 variable=use_dpapi,
             ).pack(anchor="w", pady=(10, 14))
 
@@ -822,7 +826,12 @@ class TokenVaultApp:
             self._dpapi_status_lbl.configure(text="Статус: ВКЛЮЧЁН (быстрый вход без пароля)")
             self._dpapi_btn.configure(text="Отключить DPAPI", state="normal")
         else:
-            self._dpapi_status_lbl.configure(text="Статус: ОТКЛЮЧЁН (вход только по мастер-паролю)")
+            self._dpapi_status_lbl.configure(
+                text=(
+                    "Статус: ОТКЛЮЧЁН. Включение позволит любой программе этой учётной записи "
+                    "расшифровать сейф без пароля."
+                )
+            )
             self._dpapi_btn.configure(text="Включить DPAPI", state="normal")
 
     # --- Действия пользователя ---

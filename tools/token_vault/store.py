@@ -18,6 +18,9 @@ from typing import Iterable, Iterator
 from tools.token_vault import VALID_CATEGORIES
 from tools.token_vault.crypto import (
     KEY_LEN,
+    SCRYPT_N,
+    SCRYPT_P,
+    SCRYPT_R,
     VaultCryptoError,
     decrypt_bytes,
     dpapi_available,
@@ -32,6 +35,37 @@ from tools.token_vault.crypto import (
 
 _SECRET_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 _SCHEMA_VERSION = "1"
+MIN_MASTER_PASSWORD_LEN = 12
+# Сейфы, созданные до записи kdf_* в vault_meta, оборачивали DEK этими параметрами.
+_LEGACY_KDF_N = 2**15
+_LEGACY_KDF_R = 8
+_LEGACY_KDF_P = 1
+
+
+def _require_master_password(password: str, *, label: str = "Мастер-пароль") -> None:
+    if len(password) < MIN_MASTER_PASSWORD_LEN:
+        raise ValueError(f"{label} должен содержать не менее {MIN_MASTER_PASSWORD_LEN} символов")
+
+
+def _validated_kdf(n: int, r: int, p: int) -> tuple[int, int, int]:
+    if n < 2**14 or n > 2**20 or (n & (n - 1)) != 0:
+        raise VaultCryptoError("Некорректный параметр scrypt N в метаданных хранилища")
+    if not 1 <= r <= 32 or not 1 <= p <= 8:
+        raise VaultCryptoError("Некорректные параметры scrypt r/p в метаданных хранилища")
+    return n, r, p
+
+
+def kdf_params_from_meta(values: dict[str, str | None]) -> tuple[int, int, int]:
+    """Возвращает параметры scrypt из метаданных либо исторические, если их ещё не записывали."""
+    raw_n = values.get("kdf_n")
+    raw_r = values.get("kdf_r")
+    raw_p = values.get("kdf_p")
+    if raw_n is None or raw_r is None or raw_p is None:
+        return _LEGACY_KDF_N, _LEGACY_KDF_R, _LEGACY_KDF_P
+    try:
+        return _validated_kdf(int(raw_n), int(raw_r), int(raw_p))
+    except ValueError as exc:
+        raise VaultCryptoError("Повреждены параметры scrypt в метаданных хранилища") from exc
 
 
 def default_vault_dir() -> Path:
@@ -225,16 +259,31 @@ class VaultStore:
             with self._db_session() as conn:
                 return self._get_meta(conn, "wrapped_dek_dpapi") is not None
 
+    def _kdf_params(self, conn: sqlite3.Connection) -> tuple[int, int, int]:
+        return kdf_params_from_meta(
+            {
+                "kdf_n": self._get_meta(conn, "kdf_n"),
+                "kdf_r": self._get_meta(conn, "kdf_r"),
+                "kdf_p": self._get_meta(conn, "kdf_p"),
+            }
+        )
+
+    def _write_kdf_params(self, conn: sqlite3.Connection, n: int, r: int, p: int) -> None:
+        self._set_meta(conn, "kdf_n", str(n))
+        self._set_meta(conn, "kdf_r", str(r))
+        self._set_meta(conn, "kdf_p", str(p))
+
     def initialize(self, master_password: str, *, enable_dpapi: bool = False) -> None:
         """Создаёт новое хранилище с мастер-паролем и опциональной обёрткой DPAPI."""
-        if len(master_password) < 6:
-            raise ValueError("Мастер-пароль должен содержать не менее 6 символов")
+        _require_master_password(master_password)
         with self._lock:
             if self.exists():
                 raise RuntimeError("Хранилище уже инициализировано")
             dek = generate_dek()
             salt = generate_salt()
-            wrapped_pw = wrap_dek_with_password(dek, master_password, salt)
+            wrapped_pw = wrap_dek_with_password(
+                dek, master_password, salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P
+            )
             wrapped_dpapi: str | None = None
             if enable_dpapi and dpapi_available():
                 wrapped_dpapi = dpapi_protect(dek)
@@ -244,6 +293,7 @@ class VaultStore:
                 self._set_meta(conn, "schema_version", _SCHEMA_VERSION)
                 self._set_meta(conn, "created_at", _utc_now())
                 self._set_meta(conn, "kdf_salt", base64.b64encode(salt).decode("ascii"))
+                self._write_kdf_params(conn, SCRYPT_N, SCRYPT_R, SCRYPT_P)
                 self._set_meta(conn, "wrapped_dek_password", wrapped_pw)
                 if wrapped_dpapi is not None:
                     self._set_meta(conn, "wrapped_dek_dpapi", wrapped_dpapi)
@@ -270,7 +320,10 @@ class VaultStore:
                     raise RuntimeError("Метаданные хранилища повреждены")
                 try:
                     salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
-                    dek = unwrap_dek_with_password(wrapped_pw, master_password, salt)
+                    kdf_n, kdf_r, kdf_p = self._kdf_params(conn)
+                    dek = unwrap_dek_with_password(
+                        wrapped_pw, master_password, salt, n=kdf_n, r=kdf_r, p=kdf_p
+                    )
                 except (VaultCryptoError, ValueError, TypeError):
                     self._insert_audit(conn, actor, "unlock", "", "Вход по паролю", "denied", "")
                     return False
@@ -320,8 +373,7 @@ class VaultStore:
 
     def change_password(self, old_password: str, new_password: str) -> None:
         """Меняет мастер-пароль (переоборачивает DEK без перешифровки записей)."""
-        if len(new_password) < 6:
-            raise ValueError("Новый мастер-пароль должен содержать не менее 6 символов")
+        _require_master_password(new_password, label="Новый мастер-пароль")
         with self._lock:
             if not self.exists():
                 raise RuntimeError("Хранилище ещё не создано")
@@ -333,13 +385,19 @@ class VaultStore:
                         raise RuntimeError("Метаданные хранилища повреждены")
                     try:
                         salt = base64.b64decode(salt_b64.encode("ascii"), validate=True)
-                        dek = unwrap_dek_with_password(wrapped_pw, old_password, salt)
+                        kdf_n, kdf_r, kdf_p = self._kdf_params(conn)
+                        dek = unwrap_dek_with_password(
+                            wrapped_pw, old_password, salt, n=kdf_n, r=kdf_r, p=kdf_p
+                        )
                     except (VaultCryptoError, ValueError, TypeError) as exc:
                         raise VaultCryptoError("Неверный текущий мастер-пароль") from exc
 
                     new_salt = generate_salt()
-                    new_wrapped = wrap_dek_with_password(dek, new_password, new_salt)
+                    new_wrapped = wrap_dek_with_password(
+                        dek, new_password, new_salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P
+                    )
                     self._set_meta(conn, "kdf_salt", base64.b64encode(new_salt).decode("ascii"))
+                    self._write_kdf_params(conn, SCRYPT_N, SCRYPT_R, SCRYPT_P)
                     self._set_meta(conn, "wrapped_dek_password", new_wrapped)
                     self._insert_audit(conn, "gui", "change_password", "", "", "ok", "")
             except VaultCryptoError:
