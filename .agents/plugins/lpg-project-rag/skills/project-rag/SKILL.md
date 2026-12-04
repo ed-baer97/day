@@ -24,7 +24,11 @@ Use the `lpg-project-rag` MCP tools (`rag_map`, `rag_search`, `rag_symbol`, `rag
 4. **Impact & context around a file (`rag_related`)**:
    - Pass a workspace-relative POSIX path (e.g. `backend/app/domain/tank_book.py`) to inspect direct imports, reverse importers, defined symbols, and semantically related docs/ADRs.
 5. **Index health & manual rebuild (`rag_status`, `rag_reindex`)**:
-   - Incremental refresh runs automatically on query; use `rag_reindex(force=true)` only after bulk structural changes or model switches.
+   - MCP queries refresh changed files as text (chunks, FTS, import graph) and do not run the embedding model.
+   - Vectors are computed by `rag_reindex`, `python tools/project_rag/cli.py index`, and the git hooks (`post-commit`, `post-merge`, `post-checkout`).
+   - A long-lived MCP process reloads its vector cache when `last_indexed_at` in the index changes.
+   - A `PROJECT_RAG_MODEL` switch is not migrated by search. Call `rag_reindex` (or CLI `index`) to rebuild vectors. Until then semantic search stays on BM25.
+   - `rag_status` reports stale files and model mismatch without loading the ONNX model.
 
 ## CLI Fallback (if MCP tools are not active)
 
@@ -40,4 +44,4 @@ python tools/project_rag/cli.py status
 
 When making durable architectural changes (new API contracts, database migrations, protocol changes, safety policies):
 - Add a numbered Markdown ADR in `docs/adr/NNNN-short-slug.md` using the template in `docs/adr/README.md`.
-- The next RAG query automatically indexes the new ADR so future sessions retrieve both the code and the *why* behind it.
+- The next MCP query indexes the new ADR into FTS immediately. Its embedding appears after `rag_reindex`, CLI `index`, or the git hook.

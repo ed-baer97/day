@@ -7,7 +7,11 @@
 - **Лексический поиск:** SQLite FTS5 (`BM25`) с разбиением `camelCase` и `snake_case` идентификаторов, фильтрацией стоп-слов и префиксным стеммингом русских словоформ.
 - **Семантический поиск:** локальная мультиязычная ONNX-модель `intfloat/multilingual-e5-large` (окно 512 токенов, префиксы `query:` / `passage:`) через `fastembed` с ленивой загрузкой (лёгкие команды `status`/`map`/`symbol` не грузят модель в память) и автоматическим fallback на `HashNgramProvider` в `auto`-режиме при отсутствии кеша модели. Через `PROJECT_RAG_MODEL` можно вернуться к `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (128 токенов) или `sentence-transformers/paraphrase-multilingual-mpnet-base-v2`.
 - **AST и граф зависимостей:** точное извлечение Python-классов (включая декораторы)/функций/FastAPI-роутов (с учётом префиксов `include_router(..., prefix=...)` из `main.py`)/CLI-команд, TypeScript/React-компонентов и страниц, Markdown-секций и разделов `.docx`, а также двусторонних `import` / `imported_by` связей с дедуплицированным `fan-in`.
-- **Инкрементальность:** каждый запрос проверяет `mtime` и размер файлов и доиндексирует только изменившиеся файлы батчами вне долгой транзакции; индекс хранится локально в `.rag/index.db` (в `.gitignore`).
+- **Инкрементальность:** индекс лежит в `.rag/index.db` (в `.gitignore`). Проверка идёт по `mtime`, размеру и SHA-256.
+  - Запрос **CLI** (`search`, `map`, `symbol`, `related`) доиндексирует изменившиеся файлы вместе с векторами.
+  - Запрос **MCP** (`rag_search`, `rag_map`, `rag_symbol`, `rag_related`) обновляет чанки, FTS и граф импортов и не вызывает модель, чтобы ответ не ждал `e5-large`. Векторы считает `index`, `rag_reindex` и git-хуки.
+  - Долгоживущий процесс MCP держит матрицу векторов в памяти и сбрасывает её, когда в базе меняется `last_indexed_at`. Индексация из другого процесса подхватывается следующим запросом.
+  - Смена `PROJECT_RAG_MODEL` не пересчитывается поиском. Индекс на новую модель переносит только явный `index` / `rag_reindex`.
 
 ## Быстрые команды CLI
 
@@ -37,6 +41,8 @@ python tools/project_rag/cli.py related backend/app/domain/tank_book.py
 # Установка git-хуков фонового автообновления индекса после commit / merge / checkout
 python tools/project_rag/cli.py install-hooks
 ```
+
+Хуки `post-commit`, `post-merge` и `post-checkout` запускают `cli.py index --skip-if-locked` (в том числе из git worktree). Они считают векторы. Если хук не стоит, после правок вызовите `index` или `rag_reindex`: иначе MCP видит свежий текст, а семантический ранг остаётся от прошлого полного индекса.
 
 ## Подключение как MCP-сервер
 

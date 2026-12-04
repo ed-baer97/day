@@ -11,6 +11,9 @@ frontend/           React + MapLibre (визуальный язык LogHub)
 station-edge/       автономный узел станции: опрос УЗГС-01 через АСКА-02 (Искра 1.72), локальная БД SQLite и отправка отпусков на VPS
 docker-compose.yml  локальные PostgreSQL и API
 deploy/             площадка: web (nginx), api, Postgres
+tools/project_rag/  локальный поиск по коду и ADR для ИИ
+tools/token_vault/  локальный сейф секретов (файл базы вне git)
+docs/adr/           журнал архитектурных решений
 ```
 
 ## Быстрый старт (локально)
@@ -86,7 +89,33 @@ python -m agzs_edge status
 ```bash
 cd backend && pip install pytest && PYTHONPATH=. pytest tests/ -q
 cd ../station-edge && PYTHONPATH=. pytest tests/ -q
+cd .. && pytest -c tools/project_rag/tests/pytest.ini tools/project_rag/tests -q && pytest -c tools/token_vault/tests/pytest.ini tools/token_vault/tests -q
 ```
+
+## Инструменты разработки
+
+### Поиск по репозиторию
+
+[`tools/project_rag/`](tools/project_rag/README.md) — локальный индекс SQLite: полнотекст BM25 и эмбеддинги `intfloat/multilingual-e5-large`, плюс граф импортов. Решение: [ADR 0003](docs/adr/0003-project-rag-for-ai.md).
+
+Запросы из Cursor и Antigravity обновляют текст изменившихся файлов и не запускают модель. Векторы считает:
+
+```powershell
+python tools/project_rag/cli.py index
+python tools/project_rag/cli.py install-hooks
+```
+
+Пока после правок не выполнен `index` или git-хук, смысловой поиск опирается на предыдущие векторы, а свежий текст находится через BM25.
+
+### Секреты
+
+[`tools/token_vault/`](tools/token_vault/README.md) — сейф для `AUTH_SECRET`, пароля Postgres, токенов Shelly и `station-edge`. База лежит в `%LOCALAPPDATA%\lpg-token-vault\vault.db` и в git не входит. Решение: [ADR 0004](docs/adr/0004-local-token-vault.md).
+
+```powershell
+python -m tools.token_vault
+```
+
+Мастер-пароль — не короче 12 символов. Быстрый вход через Windows DPAPI при создании выключен: включённый DPAPI позволяет любой программе этой учётной записи прочитать сейф без пароля. ИИ получает значение только после кнопки в окне сейфа.
 
 ## Учёт и режимы хранения
 
