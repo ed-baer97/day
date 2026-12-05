@@ -28,9 +28,14 @@ def record_reconcile(
     receipts_liters: float,
     dispense_liters: float,
     actual_remainder_liters: float | None,
+    capacity_liters: float | None = None,
 ) -> dict:
     calculated = calculate_remainder(previous_remainder_liters, receipts_liters, dispense_liters)
-    result = classify_discrepancy(calculated, actual_remainder_liters)
+    result = classify_discrepancy(
+        calculated,
+        actual_remainder_liters,
+        capacity_liters=capacity_liters,
+    )
     alert = None
     if actual_remainder_liters is not None:
         elapsed = as_utc(period_end) - as_utc(period_start)
@@ -42,7 +47,7 @@ def record_reconcile(
             elapsed=elapsed,
             receipts_liters=receipts_liters,
             dispense_liters=dispense_liters,
-            capacity_liters=None,
+            capacity_liters=capacity_liters,
         )
     now = datetime.now(timezone.utc)
     snapshot_row = {

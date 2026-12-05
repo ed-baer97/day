@@ -6,6 +6,7 @@ import argparse
 import re
 import sys
 import webbrowser
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -86,13 +87,14 @@ def _build_dependency_graph(
     all_edges = engine.store.get_all_edges()
 
     filtered_edges: list[tuple[str, str]] = []
+    seen_edges: set[tuple[str, str]] = set()
     in_deg: dict[str, int] = {}
     out_deg: dict[str, int] = {}
 
     for edge in all_edges:
         src = edge["src_path"]
         dst = edge["dst_path"]
-        if not dst or src == dst:
+        if not dst or src == dst or (src, dst) in seen_edges:
             continue
         src_meta = files_map.get(src)
         dst_meta = files_map.get(dst)
@@ -103,6 +105,7 @@ def _build_dependency_graph(
         if subsystem and subsystem != "all":
             if src_meta.subsystem != subsystem and dst_meta.subsystem != subsystem:
                 continue
+        seen_edges.add((src, dst))
         filtered_edges.append((src, dst))
         out_deg[src] = out_deg.get(src, 0) + 1
         in_deg[dst] = in_deg.get(dst, 0) + 1
@@ -151,7 +154,14 @@ def create_console_app(
     rag_engine = engine or RagEngine(config=config)
     pm = ProcessManager(config.root_dir)
 
-    app = FastAPI(title="LPG Project Control Center", version=__version__)
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            pm.stop_all()
+
+    app = FastAPI(title="LPG Project Control Center", version=__version__, lifespan=lifespan)
     app.state.engine = rag_engine
     app.state.pm = pm
     app.state.root_dir = config.root_dir
@@ -164,9 +174,13 @@ def create_console_app(
                 return JSONResponse(status_code=403, content={"detail": "Cross-site POST blocked"})
             origin = (request.headers.get("origin") or "").strip()
             if origin:
-                origin_host = (urlparse(origin).hostname or "").lower()
+                parsed_origin = urlparse(origin)
+                origin_host = (parsed_origin.hostname or "").lower()
                 if origin_host not in {"localhost", "127.0.0.1", "::1"}:
                     return JSONResponse(status_code=403, content={"detail": "Cross-origin POST blocked"})
+                req_host = (request.headers.get("host") or "").strip().lower()
+                if req_host and parsed_origin.netloc.lower() != req_host:
+                    return JSONResponse(status_code=403, content={"detail": "Cross-port POST blocked"})
         return await call_next(request)
 
     @app.get("/api/health")
@@ -214,6 +228,7 @@ def create_console_app(
             top_k=top_k,
             include_tests=include_tests,
             auto_refresh=True,
+            refresh_embeddings=False,
         )
 
     @app.get("/api/rag/symbol")

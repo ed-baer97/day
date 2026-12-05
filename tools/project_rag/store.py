@@ -198,7 +198,22 @@ class RagStore:
     def __init__(self, db_path: Path) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.init_schema()
+        if self._needs_schema_init():
+            self.init_schema()
+
+    def _needs_schema_init(self) -> bool:
+        if not self.db_path.is_file() or self.db_path.stat().st_size == 0:
+            return True
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='router_mounts'"
+            ).fetchone()
+            return row is None
+        except sqlite3.OperationalError:
+            return True
+        finally:
+            conn.close()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=30.0)

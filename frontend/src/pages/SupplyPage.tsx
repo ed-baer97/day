@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { api, type BatchRecord, type CatalogStation, type CatalogTruck, type TankDevice } from "../api/client";
 import { messageOf } from "../catalog";
 import { useToast } from "../components/Toast";
@@ -75,6 +75,8 @@ export default function SupplyPage({
   const [receiptLoadingDevices, setReceiptLoadingDevices] = useState(false);
   const [receiptSaving, setReceiptSaving] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const receiptReqRef = useRef(0);
+  const trailReqRef = useRef(0);
 
   useEffect(() => {
     if (!receiptStation) return;
@@ -88,6 +90,7 @@ export default function SupplyPage({
   }, [receiptStation, receiptSaving]);
 
   async function openReceiptModal(station: CatalogStation, suggestedLiters: number | null) {
+    const reqId = ++receiptReqRef.current;
     setReceiptStation(station);
     setReceiptDevices([]);
     setReceiptTankId("");
@@ -97,12 +100,16 @@ export default function SupplyPage({
     setReceiptLoadingDevices(true);
     try {
       const devs = await api.tankDevices(station.id);
+      if (receiptReqRef.current !== reqId) return;
       setReceiptDevices(devs);
       setReceiptTankId(devs[0]?.id ?? "");
     } catch (err) {
+      if (receiptReqRef.current !== reqId) return;
       setReceiptError(messageOf(err));
     } finally {
-      setReceiptLoadingDevices(false);
+      if (receiptReqRef.current === reqId) {
+        setReceiptLoadingDevices(false);
+      }
     }
   }
 
@@ -225,17 +232,22 @@ export default function SupplyPage({
   async function openTrail(code: string) {
     const cleaned = code.trim();
     if (!cleaned) return;
+    const reqId = ++trailReqRef.current;
     setTrailQuery(cleaned);
     setTrailLoading(true);
     setTrailError(null);
     try {
       const trail = await api.trailByCode(cleaned);
+      if (trailReqRef.current !== reqId) return;
       setActiveTrail(trail);
     } catch (err) {
+      if (trailReqRef.current !== reqId) return;
       setActiveTrail(null);
       setTrailError(messageOf(err, "Партия не найдена"));
     } finally {
-      setTrailLoading(false);
+      if (trailReqRef.current === reqId) {
+        setTrailLoading(false);
+      }
     }
   }
 
@@ -465,7 +477,7 @@ export default function SupplyPage({
             </label>
             <label>
               Марка газа
-              <input value={batchGrade} onChange={(e) => setBatchGrade(e.target.value)} />
+              <input maxLength={32} value={batchGrade} onChange={(e) => setBatchGrade(e.target.value)} />
             </label>
             <label>
               Объём партии, л

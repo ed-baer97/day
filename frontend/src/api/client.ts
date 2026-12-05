@@ -335,24 +335,36 @@ function authHeader(extraHeaders?: Record<string, string>): Record<string, strin
   return extraHeaders ? { ...base, ...extraHeaders } : base;
 }
 
-async function readError(res: Response, path: string, hasDeviceToken = false): Promise<Error> {
+async function readError(
+  res: Response,
+  path: string,
+  hasDeviceToken = false,
+  usedToken?: string
+): Promise<Error> {
   if (res.status === 401) {
     if (path === "/auth/login") {
       return new Error("Неверный логин или пароль");
     }
-    if (!hasDeviceToken) {
-      expireSession();
+    if (!hasDeviceToken && path !== "/auth/logout") {
+      if (!usedToken || readSession()?.token === usedToken) {
+        expireSession();
+      }
       return new Error("Сессия закончилась");
     }
   }
   const text = await res.text();
   if (res.status === 401) return new Error(text || "Неверный токен устройства");
+  const trimmed = text.trimStart();
+  if (trimmed.startsWith("<")) {
+    return new Error(`Сервер временно недоступен (HTTP ${res.status})`);
+  }
   return new Error(text || res.statusText);
 }
 
 async function getJson<T>(path: string, extraHeaders?: Record<string, string>): Promise<T> {
+  const usedToken = readSession()?.token;
   const res = await fetch(`${API_BASE}${path}`, { headers: authHeader(extraHeaders) });
-  if (!res.ok) throw await readError(res, path, Boolean(extraHeaders?.["X-Device-Token"]));
+  if (!res.ok) throw await readError(res, path, Boolean(extraHeaders?.["X-Device-Token"]), usedToken);
   return res.json() as Promise<T>;
 }
 
@@ -362,6 +374,7 @@ async function sendJson<T>(
   body?: unknown,
   extraHeaders?: Record<string, string>
 ): Promise<T> {
+  const usedToken = readSession()?.token;
   const headers: Record<string, string> = { ...authHeader(extraHeaders) };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(`${API_BASE}${path}`, {
@@ -369,7 +382,7 @@ async function sendJson<T>(
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!res.ok) throw await readError(res, path, Boolean(extraHeaders?.["X-Device-Token"]));
+  if (!res.ok) throw await readError(res, path, Boolean(extraHeaders?.["X-Device-Token"]), usedToken);
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }

@@ -258,12 +258,25 @@ def _load_pg_nodes(db: Session) -> list[EdgeNodeStatus]:
     ]
 
 
+_STATIONS_TABLE_CACHE_LOCK = threading.Lock()
+_STATIONS_TABLE_VERIFIED_BIND: int | None = None
+
+
 def _safe_pg_station_id(db: Session, station_id: UUID | None) -> UUID | None:
+    global _STATIONS_TABLE_VERIFIED_BIND
     if station_id is None:
         return None
     bind = db.get_bind()
-    if bind is None or not inspect(bind).has_table("stations"):
+    if bind is None:
         return station_id
+    bind_key = id(bind)
+    with _STATIONS_TABLE_CACHE_LOCK:
+        verified = _STATIONS_TABLE_VERIFIED_BIND == bind_key
+    if not verified:
+        if not inspect(bind).has_table("stations"):
+            return station_id
+        with _STATIONS_TABLE_CACHE_LOCK:
+            _STATIONS_TABLE_VERIFIED_BIND = bind_key
     return station_id if db.get(Station, station_id) is not None else None
 
 

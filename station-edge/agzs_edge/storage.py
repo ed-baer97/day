@@ -678,6 +678,7 @@ class EdgeDatabase:
             "total_dispensed_ml": 0,
             "total_liters": 0.0,
             "outbox_pending": 0,
+            "outbox_failed": 0,
             "outbox_auth_blocked": 0,
             "last_auth_error": None,
             "outbox_sent": 0,
@@ -756,6 +757,9 @@ class EdgeDatabase:
                 pending = conn.execute(
                     "SELECT COUNT(*) AS cnt FROM outbox_queue WHERE status IN ('pending', 'retry')"
                 ).fetchone()
+                failed = conn.execute(
+                    "SELECT COUNT(*) AS cnt FROM outbox_queue WHERE status = 'failed'"
+                ).fetchone()
                 auth_blocked = conn.execute(
                     "SELECT COUNT(*) AS cnt, MAX(last_error) AS last_err FROM outbox_queue WHERE status = 'auth_blocked'"
                 ).fetchone()
@@ -774,6 +778,7 @@ class EdgeDatabase:
             "total_dispensed_ml": int(totals["total_dispensed_ml"]) if totals else 0,
             "total_liters": round(float(totals["total_liters"]) if totals else 0.0, 3),
             "outbox_pending": int(pending["cnt"]) if pending else 0,
+            "outbox_failed": int(failed["cnt"]) if failed else 0,
             "outbox_auth_blocked": int(auth_blocked["cnt"]) if auth_blocked else 0,
             "last_auth_error": auth_blocked["last_err"] if auth_blocked else None,
             "outbox_sent": int(sent["cnt"]) if sent else 0,

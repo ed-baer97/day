@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from uuid import UUID
 
@@ -162,7 +162,19 @@ def update_station(
 
 
 def delete_station(station_id: UUID) -> None:
-    deleted_tank_ids = backend().delete_station(station_id) or []
+    affected_users: set[str] = set()
+    store = backend()
+    try:
+        affected_users.update(u.username for u in store.list_station_users(station_id))
+    except NotFoundError:
+        pass
+    try:
+        affected_users.update(u.username for u in store.list_station_cashiers(station_id))
+    except NotFoundError:
+        pass
+    deleted_tank_ids = store.delete_station(station_id) or []
+    for username in affected_users:
+        invalidate_user_sessions(username)
     for tank_id in deleted_tank_ids:
         _notify_tank_deleted(tank_id)
     invalidate_public_board_cache()
@@ -826,6 +838,49 @@ def resolve_discrepancy_event(event_id: UUID, note: str | None) -> dict | None:
     return backend().resolve_discrepancy_event(event_id, note)
 
 
+def station_consumption_summary(station_id: UUID) -> dict:
+    """Агрегирует расход СУГ за сутки/неделю/месяц и последние отпуски по реальным записям."""
+    now = datetime.now(timezone.utc)
+    month_since = now - timedelta(days=30)
+    week_since = now - timedelta(days=7)
+    day_since = now - timedelta(days=1)
+    records = list_dispense_records(station_id, since=month_since, until=now, limit=5000)
+
+    day_liters = 0.0
+    week_liters = 0.0
+    month_liters = 0.0
+    sales_day_count = 0
+    history: list[dict] = []
+
+    for row in records:
+        occurred = parse_iso_utc(row.finished_at or row.started_at)
+        vol = float(row.volume_liters or 0.0)
+        month_liters += vol
+        if occurred is not None:
+            if occurred >= week_since:
+                week_liters += vol
+            if occurred >= day_since:
+                day_liters += vol
+                sales_day_count += 1
+        if len(history) < 20:
+            history.append(
+                {
+                    "kind": "dispense",
+                    "volume_liters": round(vol, 3),
+                    "at": row.finished_at or row.started_at,
+                }
+            )
+
+    return {
+        "station_id": station_id,
+        "day_liters": round(day_liters, 3),
+        "week_liters": round(week_liters, 3),
+        "month_liters": round(month_liters, 3),
+        "sales_day_count": sales_day_count,
+        "movement_history": history,
+    }
+
+
 __all__ = [
     "accept_dispense",
     "accept_dispenses_batch",
@@ -889,6 +944,7 @@ __all__ = [
     "resolve_discrepancy_event",
     "rotate_tank_token",
     "set_calibration",
+    "station_consumption_summary",
     "tank_by_token",
     "tank_remainder",
     "tank_state",

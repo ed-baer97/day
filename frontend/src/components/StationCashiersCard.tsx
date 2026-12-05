@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type CashierAccount, type CatalogStation } from "../api/client";
 import { messageOf } from "../catalog";
 import ConfirmModal from "./ConfirmModal";
@@ -64,21 +64,29 @@ export default function StationCashiersCard({
     return map;
   }, [stations]);
 
+  const loadReqRef = useRef(0);
+
   const loadCashiers = useCallback(async () => {
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     setError(null);
     try {
       const rows = stationId ? await api.stationCashiers(stationId) : await api.cashiers();
+      if (loadReqRef.current !== reqId) return;
       setCashiers(rows);
     } catch (err) {
+      if (loadReqRef.current !== reqId) return;
       setError(messageOf(err));
     } finally {
-      setLoading(false);
+      if (loadReqRef.current === reqId) setLoading(false);
     }
   }, [stationId]);
 
   useEffect(() => {
     void loadCashiers();
+    return () => {
+      loadReqRef.current += 1;
+    };
   }, [loadCashiers]);
 
   function stationLabel(sid: string): string {

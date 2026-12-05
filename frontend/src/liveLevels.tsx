@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type PublicStation, type PublicTank } from "./api/client";
 import { useAuth } from "./auth";
 import { useCatalog } from "./catalog";
@@ -131,17 +131,30 @@ export function LevelsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const levelsInFlightRef = useRef(false);
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
   const reloadLevels = useCallback(async () => {
+    if (levelsInFlightRef.current) return;
+    levelsInFlightRef.current = true;
     try {
       const rows = await api.publicLevels();
+      if (!aliveRef.current) return;
       setStations(rows);
       setUpdatedAt(new Date());
       setNow(new Date());
       setError(null);
     } catch {
-      setError("Не удалось обновить уровни");
+      if (aliveRef.current) setError("Не удалось обновить уровни");
     } finally {
-      setLoading(false);
+      levelsInFlightRef.current = false;
+      if (aliveRef.current) setLoading(false);
     }
   }, []);
 

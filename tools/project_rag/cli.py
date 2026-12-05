@@ -181,14 +181,17 @@ def _install_git_hooks(root_dir: Path) -> dict:
     )
     installed = []
     for hook_name in ("post-commit", "post-merge", "post-checkout"):
+        hook_snippet = snippet
+        if hook_name == "post-checkout":
+            hook_snippet = f'\n{marker}\n[ "${{3:-1}}" = "0" ] && exit 0\n' + snippet.split(f"{marker}\n", 1)[1]
         hook_path = hooks_dir / hook_name
         if hook_path.exists():
             existing = hook_path.read_text(encoding="utf-8", errors="replace")
             if marker in existing:
                 continue
-            hook_path.write_text(existing.rstrip() + "\n" + snippet, encoding="utf-8")
+            hook_path.write_text(existing.rstrip() + "\n" + hook_snippet, encoding="utf-8")
         else:
-            hook_path.write_text("#!/bin/sh\n" + snippet.lstrip(), encoding="utf-8")
+            hook_path.write_text("#!/bin/sh\n" + hook_snippet.lstrip(), encoding="utf-8")
         try:
             os.chmod(hook_path, hook_path.stat().st_mode | 0o111)
         except OSError:
@@ -245,15 +248,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_sym.add_argument("name", help="Symbol name or substring")
     p_sym.add_argument("--subsystem", default=None)
     p_sym.add_argument("--limit", type=int, default=10)
+    p_sym.add_argument("--no-refresh", action="store_true")
     p_sym.add_argument("--json", action="store_true", dest="as_json")
 
     p_rel = sub.add_parser("related", help="Show imports, reverse importers, and similar files")
     p_rel.add_argument("rel_path", help="Workspace-relative file path")
     p_rel.add_argument("--top-k", type=int, default=6)
+    p_rel.add_argument("--no-refresh", action="store_true")
     p_rel.add_argument("--json", action="store_true", dest="as_json")
 
     p_map = sub.add_parser("map", help="Show live architectural map of the repository")
     p_map.add_argument("--subsystem", default=None)
+    p_map.add_argument("--no-refresh", action="store_true")
     p_map.add_argument("--json", action="store_true", dest="as_json")
 
     p_status = sub.add_parser("status", help="Show RAG index status and staleness")
@@ -319,7 +325,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "symbol":
-        res = engine.find_symbol(name=args.name, subsystem=args.subsystem, limit=args.limit)
+        res = engine.find_symbol(
+            name=args.name,
+            subsystem=args.subsystem,
+            limit=args.limit,
+            auto_refresh=not args.no_refresh,
+        )
         if args.as_json:
             _print_json(res)
         else:
@@ -327,7 +338,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "related":
-        res = engine.related_files(rel_path=args.rel_path, top_k=args.top_k)
+        res = engine.related_files(
+            rel_path=args.rel_path,
+            top_k=args.top_k,
+            auto_refresh=not args.no_refresh,
+        )
         if args.as_json:
             _print_json(res)
         else:
@@ -335,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "map":
-        res = engine.repo_map(subsystem=args.subsystem)
+        res = engine.repo_map(subsystem=args.subsystem, auto_refresh=not args.no_refresh)
         if args.as_json:
             _print_json(res)
         else:

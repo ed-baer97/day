@@ -92,7 +92,7 @@ export default function TankDeviceRows({
             const ov = overviewMapRef.current.get(device.id);
             if (ov) return [device.id, ov] as const;
             try {
-              const st = await api.tankIngestState(device.id);
+              const st = await api.stationTankState(stationId, device.id);
               return [device.id, st] as const;
             } catch {
               return [device.id, null] as const;

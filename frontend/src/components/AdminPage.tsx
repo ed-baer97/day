@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAdmin } from "../access";
 import {
   api,
@@ -68,39 +68,54 @@ export default function AdminPage({
   const [owners, setOwners] = useState<OwnerAccount[]>([]);
   const [edgeFleet, setEdgeFleet] = useState<EdgeFleetSummary | null>(null);
   const [edgeLoading, setEdgeLoading] = useState(false);
+  const overviewInFlightRef = useRef(false);
+  const eventsInFlightRef = useRef(false);
+  const ownersInFlightRef = useRef(false);
+  const edgeInFlightRef = useRef(false);
+  const initialMountRef = useRef(true);
 
   const refreshOverview = useCallback(async () => {
-    if (!admin) return;
+    if (!admin || overviewInFlightRef.current) return;
+    overviewInFlightRef.current = true;
     try {
       const rows = await api.stationsOverview();
       setOverviewList(rows);
     } catch {
       /* фоновое обновление */
+    } finally {
+      overviewInFlightRef.current = false;
     }
   }, [admin]);
 
   const refreshEvents = useCallback(async () => {
-    if (!admin) return;
+    if (!admin || eventsInFlightRef.current) return;
+    eventsInFlightRef.current = true;
     try {
       const rows = await api.events(undefined, false);
       setEvents(rows);
     } catch {
       /* фоновое обновление */
+    } finally {
+      eventsInFlightRef.current = false;
     }
   }, [admin]);
 
   const refreshOwners = useCallback(async () => {
-    if (!admin) return;
+    if (!admin || ownersInFlightRef.current) return;
+    ownersInFlightRef.current = true;
     try {
       const rows = await api.owners();
       setOwners(rows);
     } catch {
       /* фоновое обновление */
+    } finally {
+      ownersInFlightRef.current = false;
     }
   }, [admin]);
 
   const refreshEdgeFleet = useCallback(async () => {
-    if (!admin) return;
+    if (!admin || edgeInFlightRef.current) return;
+    edgeInFlightRef.current = true;
     setEdgeLoading(true);
     try {
       const summary = await api.edgeFleet();
@@ -108,6 +123,7 @@ export default function AdminPage({
     } catch {
       /* фоновое обновление */
     } finally {
+      edgeInFlightRef.current = false;
       setEdgeLoading(false);
     }
   }, [admin]);
@@ -127,6 +143,10 @@ export default function AdminPage({
 
   useEffect(() => {
     if (!admin) return;
+    if (initialMountRef.current) {
+      initialMountRef.current = false;
+      return;
+    }
     if (tab === "edge") void refreshEdgeFleet();
     if (tab === "reconcile") {
       void refreshOverview();

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 
-def _run_git(root_dir: Path, args: list[str]) -> tuple[bool, str]:
+def _run_git(root_dir: Path, args: list[str], *, strip: bool = True) -> tuple[bool, str]:
     try:
         proc = subprocess.run(
             ["git", *args],
@@ -17,7 +17,8 @@ def _run_git(root_dir: Path, args: list[str]) -> tuple[bool, str]:
             errors="replace",
             timeout=5,
         )
-        return proc.returncode == 0, proc.stdout.strip()
+        out = proc.stdout.strip() if strip else proc.stdout.rstrip("\r\n")
+        return proc.returncode == 0, out
     except Exception as exc:
         return False, str(exc)
 
@@ -34,7 +35,7 @@ def get_git_summary(root_dir: Path) -> dict:
             "error": branch,
         }
 
-    _, status_raw = _run_git(root_dir, ["status", "--porcelain"])
+    _, status_raw = _run_git(root_dir, ["status", "--porcelain"], strip=False)
     changed_files = []
     for line in status_raw.splitlines():
         if len(line) >= 4:

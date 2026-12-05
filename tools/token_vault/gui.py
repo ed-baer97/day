@@ -37,7 +37,7 @@ _ACTION_COLORS: dict[str, str] = {
 }
 
 _SECRET_TEMPLATES: tuple[tuple[str, str, str, str], ...] = (
-    ("— Выбрать шаблон проекта —", "", "other", ""),
+    ("— Выбрать шаблон проекта —", "other", "", ""),
     ("server/auth_secret", "central_server", "", "Секрет подписи сессий центрального сервера (AUTH_SECRET)"),
     ("server/admin_password", "central_server", "", "Пароль администратора центрального сервера (ADMIN_PASSWORD)"),
     ("server/postgres_password", "central_server", "", "Пароль PostgreSQL (POSTGRES_PASSWORD)"),
@@ -900,7 +900,7 @@ class TokenVaultApp:
             return
         try:
             record = self.store.get_secret(name)
-        except (VaultNotFoundError, VaultLockedError) as exc:
+        except (VaultNotFoundError, VaultLockedError, VaultCryptoError) as exc:
             messagebox.showwarning("Недоступно", str(exc), parent=self.root)
             self._refresh_all_if_unlocked()
             return
@@ -942,7 +942,7 @@ class TokenVaultApp:
             return
         try:
             record = self.store.get_secret(name)
-        except (VaultNotFoundError, VaultLockedError) as exc:
+        except (VaultNotFoundError, VaultLockedError, VaultCryptoError) as exc:
             messagebox.showwarning("Недоступно", str(exc), parent=self.root)
             self._refresh_all_if_unlocked()
             return
@@ -977,7 +977,7 @@ class TokenVaultApp:
             return
         try:
             record = self.store.get_secret(name)
-        except (VaultNotFoundError, VaultLockedError) as exc:
+        except (VaultNotFoundError, VaultLockedError, VaultCryptoError) as exc:
             messagebox.showwarning("Недоступно", str(exc), parent=self.root)
             self._refresh_all_if_unlocked()
             return
@@ -1021,6 +1021,8 @@ class TokenVaultApp:
         except Exception as exc:
             messagebox.showerror("Ошибка импорта", str(exc), parent=self.root)
             return
+        for key_name in imported:
+            self.approvals.revoke("get", key_name)
         self.store.log_audit(
             actor="gui",
             action="import_env",
@@ -1063,6 +1065,11 @@ class TokenVaultApp:
             self._refresh_audit_tab()
 
     def _lock_vault(self) -> None:
+        if self._clipboard_clear_job is not None:
+            self.root.after_cancel(self._clipboard_clear_job)
+            self._clipboard_clear_job = None
+        if self._last_copied_value is not None:
+            self._clear_clipboard_if_same(self._last_copied_value)
         self.store.lock(actor="gui")
         self.approvals.cancel_all_pending("deny")
         self._close_all_approval_dialogs()

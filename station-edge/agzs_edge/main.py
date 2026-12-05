@@ -521,6 +521,8 @@ def _cmd_status(args: argparse.Namespace, settings: EdgeSettings) -> int:
     print(f"  Суммарный уход    : {info['total_dispensed_ml']} мл ({info['total_liters']} л)")
     print(f"  Отправлено на VPS : {info['outbox_sent']}")
     print(f"  В очереди на VPS  : {info['outbox_pending']}")
+    if info.get("outbox_failed", 0):
+        print(f"  Отклонено VPS     : {info['outbox_failed']} (dead-letter)")
     if info.get("outbox_auth_blocked", 0):
         print(f"  Ошибка токена VPS : {info['outbox_auth_blocked']} ({info.get('last_auth_error') or '401/403'})")
 

@@ -340,11 +340,24 @@ def apply_level_reading(
 
     sample_at = as_utc(recorded_at) if recorded_at is not None else as_utc(heard_at)
     prev_logged = getattr(target, "level_logged_at", None)
-    latest_logged = (
-        sample_at
-        if prev_logged is None or sample_at >= as_utc(prev_logged)
-        else prev_logged
-    )
+    is_out_of_order = prev_logged is not None and sample_at < as_utc(prev_logged)
+    if is_out_of_order:
+        if body.actual_remainder_liters is not None:
+            hist_liters = body.actual_remainder_liters
+            hist_fill = (
+                None
+                if effective_capacity <= 0
+                else float(round_percent(hist_liters / effective_capacity * 100))
+            )
+        else:
+            if calibration is None or body.volts is None:
+                raise CalibrationRequired(CALIBRATION_REQUIRED)
+            hist_percent = round_percent(volts_to_percent(body.volts, calibration))
+            hist_liters = percent_to_liters(hist_percent, calibration)
+            hist_fill = float(hist_percent)
+        return True, hist_liters, hist_fill
+
+    latest_logged = sample_at
 
     if (
         body.volts is not None

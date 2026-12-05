@@ -281,7 +281,7 @@ class OutboxSyncWorker:
                 continue
             valid_pairs.append((it, parsed_obj))
 
-        auth_aborted = False
+        abort_flush = False
         for start in range(0, len(valid_pairs), MAX_BATCH_SIZE):
             chunk_pairs = valid_pairs[start : start + MAX_BATCH_SIZE]
             chunk = [it for it, _ in chunk_pairs]
@@ -305,17 +305,19 @@ class OutboxSyncWorker:
                             batch_res.status_code,
                             len(remaining_ids),
                         )
-                        auth_aborted = True
+                        abort_flush = True
                         break
-                    if batch_res.status_code == 0:
+                    if batch_res.status_code in {0, 429, 502, 503, 504}:
                         for it in chunk:
                             self.db.mark_outbox_failed(it.external_txn_id, batch_res.error_text, now=now)
                             failed_count += 1
                         logger.warning(
-                            "Сетевая ошибка пакетной отправки (%s): отложено %d записей без поштучного перебора",
+                            "Временная ошибка пакетной отправки (HTTP %d, %s): отложено %d записей без поштучного перебора",
+                            batch_res.status_code,
                             batch_res.error_text,
                             len(chunk),
                         )
+                        abort_flush = True
                         break
                     logger.warning("Пакетная отправка отклонена (%s), переход на поштучную", batch_res.error_text)
                 except Exception as exc:
@@ -342,7 +344,18 @@ class OutboxSyncWorker:
                         result.status_code,
                         len(remaining_ids),
                     )
-                    auth_aborted = True
+                    abort_flush = True
+                    break
+                elif result.status_code == 0 or result.status_code == 429 or result.status_code >= 500:
+                    self.db.mark_outbox_failed(item.external_txn_id, result.error_text, now=now)
+                    failed_count += 1
+                    logger.warning(
+                        "Сервер недоступен или перегружен (HTTP %d, %s): остановка отправки на пакете %s",
+                        result.status_code,
+                        result.error_text,
+                        item.external_txn_id,
+                    )
+                    abort_flush = True
                     break
                 else:
                     permanent = result.status_code in {400, 422}
@@ -367,7 +380,7 @@ class OutboxSyncWorker:
                             item.attempts + 1,
                             result.error_text,
                         )
-            if auth_aborted:
+            if abort_flush:
                 break
 
         return sent_count, failed_count

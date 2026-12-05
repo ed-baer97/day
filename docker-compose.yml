@@ -21,6 +21,8 @@ services:
       ACCOUNT_STORE: postgres
       DATABASE_URL: postgresql+psycopg://lpg:lpg@db:5432/lpg_trace
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-local-dev-admin-pass}
+      AUTH_SECRET: ${AUTH_SECRET:-local-dev-auth-secret-32chars-min}
     ports:
       - "8000:8000"
     depends_on:

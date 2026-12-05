@@ -14,9 +14,8 @@ COPY alembic ./alembic
 
 EXPOSE 8000
 # ВАЖНО: держать --workers 1, пока в памяти процесса хранятся:
-# - auth.py (_revoked_tokens, _failed_logins)
+# - auth.py (_revoked_tokens, _failed_logins) и session_revocation.py
 # - account_helpers.py (_SEEN_GPS)
 # - board_cache.py и routers/map.py (локальные кэши)
-# - edge_fleet.py (кольца релизов и heartbeat-ы станций)
 # - shelly_link.py и фоновый shelly_poller (при >1 воркере нужен pg_try_advisory_lock или отдельный процесс)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*"]

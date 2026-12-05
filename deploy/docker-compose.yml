@@ -33,10 +33,17 @@ services:
       EDGE_RELEASE_PUBLIC_KEY: ${EDGE_RELEASE_PUBLIC_KEY:-}
       EDGE_RELEASE_SIGNING_KEY: ${EDGE_RELEASE_SIGNING_KEY:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
-      SENSOR_STALE_SECONDS: ${SENSOR_STALE_SECONDS:-60}
+      SENSOR_STALE_SECONDS: ${SENSOR_STALE_SECONDS:-600}
+      SHELLY_POLL_SECONDS: ${SHELLY_POLL_SECONDS:-300}
       STATE_PATH: /data/state.json
     volumes:
       - lpg_state:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -48,10 +55,14 @@ services:
       dockerfile: deploy/Dockerfile.web
     ports:
       - "80:80"
+    volumes:
+      - lpg_releases:/usr/share/nginx/releases:ro
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   lpg_pgdata:
   lpg_state:
+  lpg_releases:

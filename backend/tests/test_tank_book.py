@@ -486,3 +486,40 @@ def test_recalibration_reanchors_sensor_watch_without_false_alert():
         recorded_at=t0 + timedelta(minutes=20),
     )
     assert book.pending_sensor_alert is None
+
+
+def test_out_of_order_historical_reading_preserves_live_level_and_no_false_alert():
+    station_id = uuid4()
+    tank_id = uuid4()
+    cal = LevelCalibration(10_000.0, 1.0, 0.0, 5.0, 100.0)
+    book = TankBook(station_id=station_id, tank_id=tank_id, calibration=cal)
+    t_live = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    t_old = datetime(2026, 12, 4, 8, 0, tzinfo=timezone.utc)
+
+    changed_live, liters_live, _ = apply_level_reading(
+        book,
+        LevelIngest(station_id=station_id, tank_id=tank_id, volts=2.0, recorded_at=t_live, source_event_id="live"),
+        calibration=cal,
+        heard_at=t_live,
+        recorded_at=t_live,
+    )
+    assert changed_live is True
+    assert liters_live == pytest.approx(2500.0)
+
+    # Исторический замер с уровнем на 2500 л выше текущего приходит позже живого замера
+    changed_hist, liters_hist, fill_hist = apply_level_reading(
+        book,
+        LevelIngest(station_id=station_id, tank_id=tank_id, volts=3.0, recorded_at=t_old, source_event_id="old"),
+        calibration=cal,
+        heard_at=t_live + timedelta(minutes=1),
+        recorded_at=t_old,
+    )
+    assert changed_hist is True
+    assert liters_hist == pytest.approx(5000.0)
+    assert fill_hist == pytest.approx(50.0)
+    # Живой остаток, напряжение и метка времени не откатились в прошлое, ложный алерт не открыт
+    assert book.actual_remainder_liters == pytest.approx(2500.0)
+    assert book.last_volts == pytest.approx(2.0)
+    assert book.last_measured_at == t_live
+    assert book.level_logged_at == t_live
+    assert book.pending_sensor_alert is None

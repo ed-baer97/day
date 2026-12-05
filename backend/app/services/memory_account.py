@@ -9,12 +9,13 @@ from datetime import datetime
 from uuid import UUID
 
 from app.domain.entities import TankDevice
+from app.domain.errors import NotFoundError
 from app.schemas.ingest import IngestAck
 from app.schemas.station import StationLevelSeriesOut
 from app.services.balance_log import (
     get_event_mem as get_discrepancy_event,
     list_events_mem as list_discrepancy_events,
-    record_reconcile,
+    record_reconcile as _record_reconcile_mem,
     resolve_event_mem as resolve_discrepancy_event,
     snapshots_for as list_balance_snapshots,
 )
@@ -208,6 +209,35 @@ def list_all_stations_with_overview():
         pairs = [(device, tank_state_or_none(station.id, device.tank_id)) for device in devices]
         result.append((station, pairs))
     return result
+
+
+def record_reconcile(
+    *,
+    station_id: UUID,
+    tank_id: UUID,
+    period_start: datetime,
+    period_end: datetime,
+    previous_remainder_liters: float,
+    receipts_liters: float,
+    dispense_liters: float,
+    actual_remainder_liters: float | None,
+) -> dict:
+    capacity_liters: float | None = None
+    try:
+        capacity_liters = get_tank_device(station_id, tank_id).capacity_liters
+    except NotFoundError:
+        pass
+    return _record_reconcile_mem(
+        station_id=station_id,
+        tank_id=tank_id,
+        period_start=period_start,
+        period_end=period_end,
+        previous_remainder_liters=previous_remainder_liters,
+        receipts_liters=receipts_liters,
+        dispense_liters=dispense_liters,
+        actual_remainder_liters=actual_remainder_liters,
+        capacity_liters=capacity_liters,
+    )
 
 
 def list_level_series(

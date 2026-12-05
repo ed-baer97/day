@@ -15,6 +15,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -152,11 +153,17 @@ def write_update_state(settings: EdgeSettings, state: UpdateProgressState) -> No
         updated_at=datetime.now(timezone.utc).isoformat(),
         buttons_locked=state.buttons_locked,
     )
-    tmp_path = path.with_suffix(".tmp")
-    tmp_path.write_text(json.dumps(asdict(stamped), ensure_ascii=False, indent=2), encoding="utf-8")
-    with contextlib.suppress(OSError):
-        os.chmod(tmp_path, 0o644)
-    tmp_path.replace(path)
+    tmp_fd, tmp_raw = tempfile.mkstemp(prefix=".update_state_", suffix=".tmp", dir=path.parent)
+    tmp_path = Path(tmp_raw)
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(asdict(stamped), ensure_ascii=False, indent=2))
+        with contextlib.suppress(OSError):
+            os.chmod(tmp_path, 0o644)
+        tmp_path.replace(path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def clear_update_state(settings: EdgeSettings) -> None:
@@ -1007,7 +1014,17 @@ class EdgeUpdater:
                 clear_interrupted=has_interrupted,
             )
         releases_root = self.settings.releases_dir.resolve()
-        artifact_path = (releases_root / f"agzs_edge-{manifest.version}.whl").resolve()
+        url_basename = Path(urllib.parse.urlparse(manifest.artifact_url).path).name
+        wheel_pattern = (
+            rf"^agzs_edge-{re.escape(manifest.version)}-"
+            r"[0-9A-Za-z._-]+-[0-9A-Za-z._-]+-[0-9A-Za-z._-]+\.whl$"
+        )
+        wheel_filename = (
+            url_basename
+            if re.fullmatch(wheel_pattern, url_basename)
+            else f"agzs_edge-{manifest.version}-py3-none-any.whl"
+        )
+        artifact_path = (releases_root / wheel_filename).resolve()
         if artifact_path.parent != releases_root:
             return self._fail_update(
                 f"Недопустимый путь артефакта для версии: {manifest.version}",

@@ -64,8 +64,11 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
       return;
     }
     let live = true;
-    async function load() {
-      setLoading(true);
+    let inFlight = false;
+    async function load(background: boolean) {
+      if (inFlight) return;
+      inFlight = true;
+      if (!background) setLoading(true);
       setError(null);
       try {
         const next = await api.tankLevels(stationId, tankId, new Date(sinceMs).toISOString(), 5000);
@@ -73,19 +76,20 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
         setRows(next.filter((row) => new Date(row.recorded_at).getTime() < untilMs));
       } catch (err) {
         if (!live) return;
-        setRows([]);
+        if (!background) setRows([]);
         setError(err instanceof Error ? err.message : "Не удалось загрузить журнал");
       } finally {
-        if (live) setLoading(false);
+        inFlight = false;
+        if (live && !background) setLoading(false);
       }
     }
-    void load();
+    void load(false);
     if (!followLive) {
       return () => {
         live = false;
       };
     }
-    const timer = window.setInterval(() => void load(), POLL_MS);
+    const timer = window.setInterval(() => void load(true), POLL_MS);
     return () => {
       live = false;
       window.clearInterval(timer);

@@ -233,3 +233,87 @@ def test_config_rejects_change_me_in_postgres_mode(monkeypatch):
     s2 = Settings(account_store="postgres", admin_password="strong-password-1", auth_secret="change-me", auth_disabled=False)
     with pytest.raises(RuntimeError):
         s2.validate_production_secrets()
+    s3 = Settings(
+        account_store="postgres",
+        admin_password="replace-with-strong-password",
+        auth_secret="a" * 20,
+        auth_disabled=False,
+    )
+    with pytest.raises(RuntimeError):
+        s3.validate_production_secrets()
+    s4 = Settings(
+        account_store="postgres",
+        admin_password="strong-password-1",
+        auth_secret="replace-with-long-random-secret-key",
+        auth_disabled=False,
+    )
+    with pytest.raises(RuntimeError):
+        s4.validate_production_secrets()
+
+
+def test_same_second_revocation_and_delete_station_session_invalidation(monkeypatch):
+    from app.auth import issue_token, read_principal, reset_auth_state
+    from app.services import account, catalog, device_ingest, shelly_link, station_accounts
+    from app.services.session_revocation import invalidate_user_sessions
+
+    monkeypatch.setattr("app.services.account_mode.use_postgres", lambda: False)
+    reset_auth_state()
+    catalog.reset_catalog()
+    device_ingest.reset_device_ingest()
+    shelly_link.reset_shelly_links()
+    station_accounts.reset_station_accounts()
+
+    st = catalog.create_station(code="S-REV", name="Rev", address=None, lat=43.6, lon=51.2, is_active=True)
+    secret = "test-secret-0123456789abcdef"
+    old_tok = issue_token("owner_same", secret, role="owner", station_id=st.id)
+    invalidate_user_sessions("owner_same")
+    new_tok = issue_token("owner_same", secret, role="owner", station_id=st.id)
+    assert read_principal(old_tok, secret) is None
+    assert read_principal(new_tok, secret) is not None
+
+    account.create_station_user(st.id, "st_owner_del", "owner-pass-123")
+    owner_tok = issue_token("st_owner_del", secret, role="owner", station_id=st.id)
+    assert read_principal(owner_tok, secret) is not None
+    account.delete_station(st.id)
+    assert read_principal(owner_tok, secret) is None
+
+
+def test_real_consumption_summary_and_deploy_configs(monkeypatch):
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.schemas.ingest import DispenseIngest
+    from app.services import account, catalog, device_ingest
+
+    monkeypatch.setattr("app.services.account_mode.use_postgres", lambda: False)
+    catalog.reset_catalog()
+    device_ingest.reset_device_ingest()
+    st = catalog.create_station(code="S-CONS", name="Cons", address=None, lat=43.6, lon=51.2, is_active=True)
+    account.accept_dispense(
+        DispenseIngest(
+            station_id=st.id,
+            dispenser_id=uuid4(),
+            volume_liters=42.5,
+            started_at=datetime.now(timezone.utc),
+            external_txn_id="cons-1",
+        )
+    )
+    client = TestClient(create_app())
+    resp = client.get(f"/api/v1/balance/stations/{st.id}/consumption")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["day_liters"] == pytest.approx(42.5)
+    assert body["sales_day_count"] == 1
+    assert len(body["movement_history"]) == 1
+
+    repo = Path(__file__).resolve().parents[2]
+    compose = (repo / "deploy" / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "SENSOR_STALE_SECONDS:-600" in compose
+    assert "/usr/share/nginx/releases" in compose
+    playbook = (repo / "deploy" / "fleet" / "update-stations.yml").read_text(encoding="utf-8")
+    assert "--env-file" in playbook
+    assert "--restart-marker" in playbook

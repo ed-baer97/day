@@ -44,12 +44,13 @@ export default function AdminEdgeTab({
   const [publishing, setPublishing] = useState(false);
   const [confirmRing2, setConfirmRing2] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [ringsDirty, setRingsDirty] = useState(false);
 
   useEffect(() => {
-    if (!fleet) return;
+    if (!fleet || ringsDirty) return;
     setCanaryCodes(fleet.canary_stations ?? []);
     setRing1Codes(fleet.ring1_stations ?? []);
-  }, [fleet]);
+  }, [fleet, ringsDirty]);
 
   function loadRingToForm(ring: "ring0" | "ring1" | "ring2") {
     const rel = fleet?.releases[ring];
@@ -81,6 +82,7 @@ export default function AdminEdgeTab({
   }, [fleet, query, nodeFilter]);
 
   function toggleStationCode(code: string, list: string[], setList: (next: string[]) => void) {
+    setRingsDirty(true);
     if (list.includes(code)) setList(list.filter((c) => c !== code));
     else setList([...list, code]);
   }
@@ -133,6 +135,7 @@ export default function AdminEdgeTab({
             : undefined
       );
       setConfirmRing2(false);
+      setRingsDirty(false);
       await onRefresh();
       toast.ok(`Релиз ${manifest.version} опубликован в ${channel}`);
     } catch (err) {

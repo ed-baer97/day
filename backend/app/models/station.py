@@ -90,7 +90,12 @@ class Tank(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     station = relationship("Station", back_populates="tanks")
-    readings = relationship("LevelReading", back_populates="tank", cascade="all, delete-orphan")
+    readings = relationship(
+        "LevelReading",
+        back_populates="tank",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class LevelReading(Base):

@@ -107,6 +107,20 @@ def session() -> Session:
     return SessionLocal()
 
 
+def _commit_or_conflict(db: Session, detail: str) -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ConflictError(detail) from exc
+
+
+def _lock_tanks_in_order(db: Session, tank_ids: list[UUID | None]) -> None:
+    ordered = sorted({tid for tid in tank_ids if tid is not None})
+    if ordered and hasattr(db, "scalars"):
+        db.scalars(select(Tank).where(Tank.id.in_(ordered)).order_by(Tank.id).with_for_update()).all()
+
+
 def _card(row: Station) -> StationCard:
     return StationCard(
         id=row.id,
@@ -259,7 +273,7 @@ def create_station(
             columns_count=valid_count,
         )
         db.add(row)
-        db.commit()
+        _commit_or_conflict(db, "заправка с таким кодом уже есть")
         db.refresh(row)
         return _card(row)
 
@@ -301,7 +315,7 @@ def update_station(
             row.columns_mode = require_columns_mode(columns_mode)
         if columns_count is not None:
             row.columns_count = require_columns_count(columns_count)
-        db.commit()
+        _commit_or_conflict(db, "заправка с таким кодом уже есть")
         db.refresh(row)
         return _card(row)
 
@@ -359,7 +373,7 @@ def create_truck(
             lon=lon,
         )
         db.add(row)
-        db.commit()
+        _commit_or_conflict(db, "газовоз с таким номером уже есть")
         db.refresh(row)
         return _truck_card(row)
 
@@ -397,7 +411,7 @@ def update_truck(
             row.lat = lat
         if lon_set:
             row.lon = lon
-        db.commit()
+        _commit_or_conflict(db, "газовоз с таким номером уже есть")
         db.refresh(row)
         return _truck_card(row)
 
@@ -462,7 +476,7 @@ def register_tank(station_id: UUID, code: str, capacity_liters: float) -> TankDe
             pending_receipt_liters=0.0,
         )
         db.add(row)
-        db.commit()
+        _commit_or_conflict(db, "резервуар с таким кодом уже есть")
         db.refresh(row)
         return _device(row)
 
@@ -475,8 +489,10 @@ def update_tank_device(
     capacity_liters: float | None = None,
 ) -> TankDevice:
     with session() as db:
-        row = db.get(Tank, tank_id)
-        if row is None or row.station_id != station_id:
+        row = db.scalar(
+            select(Tank).where(Tank.id == tank_id, Tank.station_id == station_id).with_for_update()
+        )
+        if row is None:
             raise NotFoundError("резервуар не найден")
         if code is not None:
             cleaned = require_non_empty(code, "код резервуара")
@@ -488,7 +504,8 @@ def update_tank_device(
             row.code = cleaned
         if capacity_liters is not None:
             row.capacity_liters = capacity_liters
-        db.commit()
+            recompute_tank_book(row, capacity_liters=capacity_liters)
+        _commit_or_conflict(db, "резервуар с таким кодом уже есть")
         db.refresh(row)
         return _device(row)
 
@@ -760,6 +777,7 @@ def accept_dispenses_batch(items: list[DispenseIngest]) -> DispenseBatchAck:
     with session() as db:
         results: list[IngestAck] = []
         try:
+            _lock_tanks_in_order(db, [item.tank_id for item in items])
             for item in items:
                 results.append(_accept_dispense(db, item))
             db.commit()
@@ -780,6 +798,7 @@ def accept_levels_batch(items: list[LevelIngest]) -> LevelBatchAck:
     with session() as db:
         results: list[IngestAck] = []
         try:
+            _lock_tanks_in_order(db, [item.tank_id for item in items])
             for item in items:
                 results.append(_accept_level(db, item))
             db.commit()
@@ -974,6 +993,7 @@ def list_level_series(
             )
             .where(
                 DispenseRecord.station_id.in_(station_ids),
+                DispenseRecord.started_at < until_utc,
                 func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) >= since_utc,
                 func.coalesce(DispenseRecord.finished_at, DispenseRecord.started_at) < until_utc,
             )
@@ -1002,7 +1022,7 @@ def list_dispense_records(
             query = query.where(effective_at >= stamp)
         if until is not None:
             stamp_until = until if until.tzinfo is not None else until.replace(tzinfo=timezone.utc)
-            query = query.where(effective_at < stamp_until)
+            query = query.where(DispenseRecord.started_at < stamp_until, effective_at < stamp_until)
         rows = list(db.scalars(query.order_by(DispenseRecord.started_at.desc()).limit(limit)).all())
     return [
         build_dispense_out(
@@ -1085,7 +1105,7 @@ def create_station_user(station_id: UUID, username: str, password: str) -> Stati
                     kind="owner",
                 )
                 db.add(row)
-                db.commit()
+                _commit_or_conflict(db, "пользователь с таким логином уже существует")
                 db.refresh(row)
                 existing.append(row)
             return _to_station_owner(existing)
@@ -1098,7 +1118,7 @@ def create_station_user(station_id: UUID, username: str, password: str) -> Stati
             kind="owner",
         )
         db.add(row)
-        db.commit()
+        _commit_or_conflict(db, "пользователь с таким логином уже существует")
         db.refresh(row)
         return _to_station_owner([row])
 
@@ -1182,7 +1202,7 @@ def create_owner_account(username: str, password: str, station_ids: list[UUID]) 
             )
             db.add(row)
             created_rows.append(row)
-        db.commit()
+        _commit_or_conflict(db, "владелец с таким логином уже существует")
         for row in created_rows:
             db.refresh(row)
         return _to_station_owner(created_rows)
@@ -1328,7 +1348,7 @@ def create_station_cashier(station_id: UUID, username: str, password: str) -> St
             kind="cashier",
         )
         db.add(row)
-        db.commit()
+        _commit_or_conflict(db, "пользователь с таким логином уже существует")
         db.refresh(row)
         return _to_station_owner([row])
 
@@ -1362,7 +1382,7 @@ def update_station_cashier(
             if db.get(Station, new_station_id) is None:
                 raise NotFoundError("Station not found")
             row.station_id = new_station_id
-        db.commit()
+        _commit_or_conflict(db, "пользователь с таким логином уже существует")
         db.refresh(row)
         return _to_station_owner([row])
 
@@ -1868,9 +1888,14 @@ def import_memory_snapshot(data: dict) -> None:
             books_by_key[(UUID(str(b["station_id"])), UUID(str(b["tank_id"])))] = b
 
     with session() as db:
+        imported_station_ids: set[UUID] = set()
+        imported_tank_ids: set[UUID] = set()
+
         for row in (catalog_data or {}).get("stations") or []:
             if not isinstance(row, dict):
                 continue
+            sid = UUID(str(row["id"]))
+            imported_station_ids.add(sid)
             code = str(row["code"]).strip()
             name = str(row["name"]).strip()
             default_mode = (
@@ -1880,7 +1905,7 @@ def import_memory_snapshot(data: dict) -> None:
             )
             db.add(
                 Station(
-                    id=UUID(str(row["id"])),
+                    id=sid,
                     code=code,
                     name=name,
                     address=row.get("address"),
@@ -1905,11 +1930,17 @@ def import_memory_snapshot(data: dict) -> None:
                     lon=None if row.get("lon") is None else float(row["lon"]),
                 )
             )
+        db.flush()
+
         for dev in (devices_data or {}).get("devices") or []:
             if not isinstance(dev, dict):
                 continue
             sid = UUID(str(dev["station_id"]))
+            if sid not in imported_station_ids:
+                logger.warning("import_memory_snapshot: пропуск резервуара %s (нет АГЗС %s)", dev.get("tank_id"), sid)
+                continue
             tid = UUID(str(dev["tank_id"]))
+            imported_tank_ids.add(tid)
             book = books_by_key.get((sid, tid), {})
             fields = extract_book_fields(book)
             cal = fields["calibration"]
@@ -1942,6 +1973,7 @@ def import_memory_snapshot(data: dict) -> None:
             )
             recompute_tank_book(tank_row)
             db.add(tank_row)
+        db.flush()
 
         for owner in owners_data or []:
             if not isinstance(owner, dict):
@@ -1951,10 +1983,14 @@ def import_memory_snapshot(data: dict) -> None:
             for raw_sid in station_ids:
                 if not raw_sid:
                     continue
+                sid_val = UUID(str(raw_sid))
+                if sid_val not in imported_station_ids:
+                    logger.warning("import_memory_snapshot: пропуск привязки %s (нет АГЗС %s)", owner.get("username"), sid_val)
+                    continue
                 db.add(
                     StationUser(
                         id=uuid4(),
-                        station_id=UUID(str(raw_sid)),
+                        station_id=sid_val,
                         username=str(owner["username"]).strip().lower(),
                         password_hash=str(owner["password_hash"]),
                         kind=kind,
@@ -1963,13 +1999,17 @@ def import_memory_snapshot(data: dict) -> None:
         for shift in shifts_data or []:
             if not isinstance(shift, dict) or not shift.get("id") or not shift.get("station_id"):
                 continue
+            sid_val = UUID(str(shift["station_id"]))
+            if sid_val not in imported_station_ids:
+                logger.warning("import_memory_snapshot: пропуск смены %s (нет АГЗС %s)", shift.get("id"), sid_val)
+                continue
             opened_at = parse_iso_utc(shift.get("opened_at"))
             if opened_at is None:
                 continue
             db.add(
                 StationShiftRecord(
                     id=UUID(str(shift["id"])),
-                    station_id=UUID(str(shift["station_id"])),
+                    station_id=sid_val,
                     status=str(shift.get("status") or "open"),
                     opened_by=str(shift.get("opened_by") or ""),
                     closed_by=None if shift.get("closed_by") is None else str(shift["closed_by"]),
@@ -2046,6 +2086,65 @@ def import_memory_snapshot(data: dict) -> None:
                     update_status=str(raw_node.get("update_status") or "ok"),
                     last_error=raw_node.get("last_error"),
                     last_seen_at=parse_iso_utc(raw_node.get("last_seen_at")) or datetime.now(timezone.utc),
+                )
+            )
+        balance_data = data.get("balance_log") if isinstance(data.get("balance_log"), dict) else {}
+        imported_snapshot_ids: set[UUID] = set()
+        for snap in (balance_data or {}).get("snapshots") or []:
+            if not isinstance(snap, dict) or not snap.get("id"):
+                continue
+            sid_val = UUID(str(snap["station_id"]))
+            tid_val = UUID(str(snap["tank_id"]))
+            if sid_val not in imported_station_ids or tid_val not in imported_tank_ids:
+                continue
+            snap_id = UUID(str(snap["id"]))
+            imported_snapshot_ids.add(snap_id)
+            db.add(
+                BalanceSnapshot(
+                    id=snap_id,
+                    station_id=sid_val,
+                    tank_id=tid_val,
+                    period_start=parse_iso_utc(snap.get("period_start")) or datetime.now(timezone.utc),
+                    period_end=parse_iso_utc(snap.get("period_end")) or datetime.now(timezone.utc),
+                    previous_remainder_liters=float(snap["previous_remainder_liters"]),
+                    receipts_liters=float(snap.get("receipts_liters") or 0.0),
+                    dispense_liters=float(snap.get("dispense_liters") or 0.0),
+                    calculated_remainder_liters=float(snap["calculated_remainder_liters"]),
+                    actual_remainder_liters=snap.get("actual_remainder_liters"),
+                    delta_liters=snap.get("delta_liters"),
+                    status=str(snap.get("status") or "ok"),
+                    created_at=parse_iso_utc(snap.get("created_at")) or datetime.now(timezone.utc),
+                )
+            )
+        db.flush()
+        for ev in (balance_data or {}).get("events") or []:
+            if not isinstance(ev, dict) or not ev.get("id"):
+                continue
+            sid_val = UUID(str(ev["station_id"]))
+            if sid_val not in imported_station_ids:
+                continue
+            raw_tid = ev.get("tank_id")
+            tid_val = UUID(str(raw_tid)) if raw_tid else None
+            if tid_val is not None and tid_val not in imported_tank_ids:
+                tid_val = None
+            raw_snap_id = ev.get("balance_snapshot_id")
+            snap_id_val = UUID(str(raw_snap_id)) if raw_snap_id else None
+            if snap_id_val is not None and snap_id_val not in imported_snapshot_ids:
+                snap_id_val = None
+            db.add(
+                DiscrepancyEvent(
+                    id=UUID(str(ev["id"])),
+                    station_id=sid_val,
+                    tank_id=tid_val,
+                    balance_snapshot_id=snap_id_val,
+                    event_type=str(ev["event_type"]),
+                    severity=str(ev.get("severity") or "warning"),
+                    delta_liters=ev.get("delta_liters"),
+                    title=str(ev["title"]),
+                    description=ev.get("description"),
+                    is_resolved=bool(ev.get("is_resolved", False)),
+                    detected_at=parse_iso_utc(ev.get("detected_at")) or datetime.now(timezone.utc),
+                    resolved_at=parse_iso_utc(ev.get("resolved_at")),
                 )
             )
         db.commit()
@@ -2154,28 +2253,35 @@ def record_reconcile(
                     resolved_at=None,
                 )
             )
+        db.flush()
+        out = _snapshot_to_dict(snap)
         db.commit()
-        return _snapshot_to_dict(snap)
+        return out
 
 
-def list_balance_snapshots(station_id: UUID) -> list[dict]:
+def list_balance_snapshots(station_id: UUID, limit: int = 1000) -> list[dict]:
     with session() as db:
         rows = db.scalars(
             select(BalanceSnapshot)
             .where(BalanceSnapshot.station_id == station_id)
             .order_by(BalanceSnapshot.created_at)
+            .limit(limit)
         ).all()
         return [_snapshot_to_dict(row) for row in rows]
 
 
-def list_discrepancy_events(station_id: UUID | None = None, unresolved_only: bool = False) -> list[dict]:
+def list_discrepancy_events(
+    station_id: UUID | None = None,
+    unresolved_only: bool = False,
+    limit: int = 1000,
+) -> list[dict]:
     with session() as db:
         query = select(DiscrepancyEvent)
         if station_id is not None:
             query = query.where(DiscrepancyEvent.station_id == station_id)
         if unresolved_only:
             query = query.where(DiscrepancyEvent.is_resolved.is_(False))
-        rows = db.scalars(query.order_by(DiscrepancyEvent.detected_at)).all()
+        rows = db.scalars(query.order_by(DiscrepancyEvent.detected_at).limit(limit)).all()
         return [_event_to_dict(row) for row in rows]
 
 

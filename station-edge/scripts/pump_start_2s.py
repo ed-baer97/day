@@ -30,7 +30,8 @@ from agzs_edge.iskra import (  # noqa: E402
     build_test_command,
     parse_iskra_frame,
 )
-from agzs_edge.serial_link import ExclusivePortLock, PollRawResult, build_link  # noqa: E402
+from agzs_edge.port_lock import ExclusivePortLock  # noqa: E402
+from agzs_edge.serial_link import PollRawResult, build_link  # noqa: E402
 
 FULL_TANK_ML = 999_000
 HOLD_SEC = 2.0
@@ -80,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = settings.layout.tx_checksum_mode
     link = build_link(settings)
     started = False
-    with ExclusivePortLock(settings.serial_port):
+    with ExclusivePortLock(settings.serial_port, lock_dir=settings.db_path.parent):
         try:
             link.open()
             status = _exchange(link, address, build_test_command(address, checksum_mode=mode), "ТЕСТ")

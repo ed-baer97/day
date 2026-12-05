@@ -198,17 +198,7 @@ export default function MapView({
   }, []);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (initialThemeRef.current === theme) return;
     initialThemeRef.current = theme;
-    setReady(false);
-    fittedRouteKey.current = "";
-    map.setStyle(mapStyle(theme));
-    map.once("style.load", () => {
-      ensureRouteLayers(map);
-      setReady(true);
-    });
   }, [theme]);
 
   useEffect(() => {
@@ -273,7 +263,6 @@ export default function MapView({
         marker = undefined;
       }
 
-      // После HMR старый button.map-marker без детей ломает якорь — пересоздаём
       if (marker && wantTruckWrap) {
         const el = marker.getElement();
         if (
@@ -285,6 +274,14 @@ export default function MapView({
           markers.current.delete(p.id);
           marker = undefined;
         }
+      } else if (marker && !asDot && marker.getElement().classList.contains("truck-wrap")) {
+        marker.remove();
+        markers.current.delete(p.id);
+        marker = undefined;
+      } else if (marker && !asDot && marker.getElement().classList.contains("landing-dot")) {
+        marker.remove();
+        markers.current.delete(p.id);
+        marker = undefined;
       }
 
       if (!marker) {

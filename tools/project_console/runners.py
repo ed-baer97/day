@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import atexit
 import os
 import subprocess
 import sys
@@ -12,6 +11,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -166,7 +166,6 @@ class ProcessManager:
         self.checks: dict[str, RunState] = {
             k: RunState(preset=v) for k, v in default_check_presets().items()
         }
-        atexit.register(self.stop_all)
 
     def _now_iso(self) -> str:
         return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -195,18 +194,20 @@ class ProcessManager:
             state._t0 = time.perf_counter()
 
             try:
-                proc = subprocess.Popen(
-                    list(state.preset.cmd),
-                    cwd=str(cwd),
-                    env=env,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    bufsize=1,
-                )
+                popen_kwargs: dict[str, Any] = {
+                    "cwd": str(cwd),
+                    "env": env,
+                    "stdin": subprocess.DEVNULL,
+                    "stdout": subprocess.PIPE,
+                    "stderr": subprocess.STDOUT,
+                    "text": True,
+                    "encoding": "utf-8",
+                    "errors": "replace",
+                    "bufsize": 1,
+                }
+                if os.name != "nt":
+                    popen_kwargs["start_new_session"] = True
+                proc = subprocess.Popen(list(state.preset.cmd), **popen_kwargs)
             except Exception as exc:
                 state.status = "failed"
                 state.finished_at = self._now_iso()
@@ -298,14 +299,15 @@ class ProcessManager:
             if state is None:
                 raise KeyError(f"Unknown service: {service_id}")
             proc = state._proc
+            if proc is None:
+                return state.to_dict(include_logs=True)
             state.status = "stopped"
             state.finished_at = self._now_iso()
             if state._t0 is not None:
                 state.duration_sec = round(time.perf_counter() - state._t0, 2)
             state._proc = None
             state.pid = None
-        if proc is not None:
-            self._terminate_proc(proc)
+        self._terminate_proc(proc)
         with self._lock:
             state.logs.append("[console] Процесс остановлен пользователем.")
             return state.to_dict(include_logs=True)
@@ -334,14 +336,15 @@ class ProcessManager:
             if state is None:
                 raise KeyError(f"Unknown check: {check_id}")
             proc = state._proc
+            if proc is None:
+                return state.to_dict(include_logs=True)
             state.status = "stopped"
             state.finished_at = self._now_iso()
             if state._t0 is not None:
                 state.duration_sec = round(time.perf_counter() - state._t0, 2)
             state._proc = None
             state.pid = None
-        if proc is not None:
-            self._terminate_proc(proc)
+        self._terminate_proc(proc)
         with self._lock:
             state.logs.append("[console] Проверка остановлена пользователем.")
             return state.to_dict(include_logs=True)

@@ -30,7 +30,11 @@ from app.domain.access import (
     may_read_station,
     may_read_station_cashiers,
 )
-from app.services.session_revocation import is_user_token_invalidated, reset_session_revocations
+from app.services.session_revocation import (
+    is_user_token_invalidated,
+    min_valid_expires_for,
+    reset_session_revocations,
+)
 
 _lock = threading.Lock()
 _revoked_tokens: dict[str, None] = {}
@@ -140,6 +144,9 @@ def issue_token(
     if ":" in username or ":" in role:
         raise ValueError("token field must not contain ':'")
     expires = int(time.time()) + ttl_seconds
+    floor_exp = min_valid_expires_for(username, ttl_seconds)
+    if floor_exp is not None and expires < floor_exp:
+        expires = floor_exp
     nonce = secrets.token_hex(8)
     ids = list(station_ids) if station_ids is not None else ([] if station_id is None else [station_id])
     station = ",".join(str(item) for item in ids)

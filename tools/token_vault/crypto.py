@@ -8,7 +8,6 @@ import hashlib
 import os
 import secrets
 import sys
-from ctypes import wintypes
 from typing import Any
 
 from cryptography.exceptions import InvalidTag
@@ -122,51 +121,52 @@ def unwrap_dek_with_password(
 # --- Windows DPAPI (CryptProtectData / CryptUnprotectData) ---
 
 
-class _DATA_BLOB(ctypes.Structure):
-    _fields_ = [
-        ("cbData", wintypes.DWORD),
-        ("pbData", ctypes.POINTER(ctypes.c_char)),
-    ]
+if sys.platform == "win32":
+    from ctypes import wintypes
 
+    class _DATA_BLOB(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_char)),
+        ]
 
-def _make_blob(data: bytes) -> tuple[_DATA_BLOB, ctypes.Array[ctypes.c_char]]:
-    buf = ctypes.create_string_buffer(data, len(data))
-    blob = _DATA_BLOB(len(data), buf)
-    return blob, buf
+    def _make_blob(data: bytes) -> tuple[_DATA_BLOB, ctypes.Array[ctypes.c_char]]:
+        buf = ctypes.create_string_buffer(data, len(data))
+        blob = _DATA_BLOB(len(data), buf)
+        return blob, buf
+
+    def _setup_dpapi() -> tuple[Any, Any]:
+        """Настраивает строгие ctypes-сигнатуры Win32 DPAPI для безопасной работы на x64."""
+        crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        crypt32.CryptProtectData.argtypes = [
+            ctypes.POINTER(_DATA_BLOB),
+            wintypes.LPCWSTR,
+            ctypes.POINTER(_DATA_BLOB),
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(_DATA_BLOB),
+        ]
+        crypt32.CryptProtectData.restype = wintypes.BOOL
+        crypt32.CryptUnprotectData.argtypes = [
+            ctypes.POINTER(_DATA_BLOB),
+            ctypes.POINTER(wintypes.LPWSTR),
+            ctypes.POINTER(_DATA_BLOB),
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(_DATA_BLOB),
+        ]
+        crypt32.CryptUnprotectData.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+        kernel32.LocalFree.restype = wintypes.HLOCAL
+        return crypt32, kernel32
 
 
 def dpapi_available() -> bool:
     """Возвращает True на Windows, где доступен crypt32.CryptProtectData."""
     return sys.platform == "win32"
-
-
-def _setup_dpapi() -> tuple[Any, Any]:
-    """Настраивает строгие ctypes-сигнатуры Win32 DPAPI для безопасной работы на x64."""
-    crypt32 = ctypes.windll.crypt32
-    kernel32 = ctypes.windll.kernel32
-    crypt32.CryptProtectData.argtypes = [
-        ctypes.POINTER(_DATA_BLOB),
-        wintypes.LPCWSTR,
-        ctypes.POINTER(_DATA_BLOB),
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-        wintypes.DWORD,
-        ctypes.POINTER(_DATA_BLOB),
-    ]
-    crypt32.CryptProtectData.restype = wintypes.BOOL
-    crypt32.CryptUnprotectData.argtypes = [
-        ctypes.POINTER(_DATA_BLOB),
-        ctypes.POINTER(wintypes.LPWSTR),
-        ctypes.POINTER(_DATA_BLOB),
-        ctypes.c_void_p,
-        ctypes.c_void_p,
-        wintypes.DWORD,
-        ctypes.POINTER(_DATA_BLOB),
-    ]
-    crypt32.CryptUnprotectData.restype = wintypes.BOOL
-    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
-    kernel32.LocalFree.restype = wintypes.HLOCAL
-    return crypt32, kernel32
 
 
 def dpapi_protect(data: bytes) -> str:
@@ -191,7 +191,7 @@ def dpapi_protect(data: bytes) -> str:
         ctypes.byref(out_blob),
     )
     if not ok:
-        raise VaultCryptoError(f"Ошибка Windows DPAPI CryptProtectData: {ctypes.GetLastError()}")
+        raise VaultCryptoError(f"Ошибка Windows DPAPI CryptProtectData: {ctypes.get_last_error()}")
     try:
         protected = ctypes.string_at(out_blob.pbData, out_blob.cbData)
     finally:
@@ -224,7 +224,7 @@ def dpapi_unprotect(protected_b64: str) -> bytes:
         ctypes.byref(out_blob),
     )
     if not ok:
-        raise VaultCryptoError(f"Ошибка Windows DPAPI CryptUnprotectData: {ctypes.GetLastError()}")
+        raise VaultCryptoError(f"Ошибка Windows DPAPI CryptUnprotectData: {ctypes.get_last_error()}")
     try:
         return ctypes.string_at(out_blob.pbData, out_blob.cbData)
     finally:

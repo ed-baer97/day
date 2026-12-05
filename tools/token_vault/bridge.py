@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -730,11 +731,13 @@ class VaultBridgeServer:
             self._httpd.shutdown()
             self._httpd.server_close()
             self._httpd = None
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+        self._thread = None
         self._remove_bridge_file()
 
     def _write_bridge_file(self) -> None:
         path = bridge_info_path(self.store.vault_dir)
-        tmp = path.with_suffix(".json.tmp")
         payload = {
             "host": "127.0.0.1",
             "port": self.port,
@@ -742,8 +745,17 @@ class VaultBridgeServer:
             "pid": os.getpid(),
             "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         }
-        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
+        fd, tmp_raw = tempfile.mkstemp(prefix=".bridge_", suffix=".tmp", dir=path.parent)
+        tmp = Path(tmp_raw)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(payload, indent=2))
+            if os.name != "nt":
+                os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def _remove_bridge_file(self) -> None:
         path = bridge_info_path(self.store.vault_dir)

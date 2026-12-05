@@ -176,6 +176,8 @@ def test_memory_and_postgres_adapter_parity(monkeypatch, use_pg):
         monkeypatch.setattr(postgres_account, "get_tank_device", _get_tank)
         monkeypatch.setattr(postgres_account, "delete_tank_device", _delete_tank)
         monkeypatch.setattr(postgres_account, "delete_station", _delete_station)
+        monkeypatch.setattr(postgres_account, "list_station_users", lambda _st_id: [])
+        monkeypatch.setattr(postgres_account, "list_station_cashiers", lambda _st_id: [])
         monkeypatch.setattr(
             postgres_account,
             "register_tank",

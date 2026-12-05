@@ -78,9 +78,19 @@ async function loadOverview() {
       ? `индекс: ${stats.last_indexed_at.replace("T", " ").replace("+00:00", " UTC")}`
       : "";
 
+    const missingEmb = Number(st.chunks_missing_embeddings || 0);
+    const embSub = missingEmb > 0
+      ? `нет векторов: ${missingEmb}`
+      : st.is_semantic
+        ? "семантика ON"
+        : "hash fallback";
     const kpis = [
       { label: "Файлов в RAG", val: stats.files, sub: `${st.stale_changed_files} устаревших` },
-      { label: "Чанков / Эмбеддингов", val: stats.chunks, sub: st.is_semantic ? "семантика ON" : "hash fallback" },
+      {
+        label: "Эмбеддинги / Чанки",
+        val: `${stats.embeddings ?? 0} / ${stats.chunks ?? 0}`,
+        sub: embSub,
+      },
       { label: "Символов (AST)", val: stats.symbols, sub: `${map.cli_commands.length} CLI-команд` },
       { label: "Рёбер импортов", val: stats.edges, sub: "граф зависимостей" },
       { label: "FastAPI эндпоинтов", val: map.endpoints_count, sub: "backend/app/routers" },

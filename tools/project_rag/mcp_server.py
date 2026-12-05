@@ -131,6 +131,9 @@ _TOOLS: list[dict[str, Any]] = [
 ]
 
 
+_MAX_MESSAGE_BYTES = 10_000_000
+
+
 def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, bool]:
     """Read one JSON-RPC message (supports both newline-delimited JSON and Content-Length)."""
     while True:
@@ -151,7 +154,13 @@ def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, bool]:
                 if not next_line:
                     return None, True
                 line = next_line.strip()
-            length = int(headers.get("content-length", "0"))
+            raw_len = headers.get("content-length", "")
+            try:
+                length = int(raw_len)
+            except ValueError as exc:
+                raise ValueError(f"Invalid Content-Length header: {raw_len!r}") from exc
+            if length <= 0 or length > _MAX_MESSAGE_BYTES:
+                raise ValueError(f"Content-Length out of range: {length}")
             chunks: list[bytes] = []
             remaining = length
             while remaining > 0:
@@ -326,8 +335,20 @@ def run_mcp_server(root_dir: Path | None = None) -> None:
         while True:
             try:
                 req, framed = _read_message(raw_in)
-            except Exception as exc:
+            except (json.JSONDecodeError, ValueError, UnicodeDecodeError) as exc:
                 print(f"[project_rag.mcp] malformed input: {exc}", file=sys.stderr)
+                _write_message(
+                    raw_out,
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": f"Parse error: {exc}"},
+                    },
+                    framed=True,
+                )
+                continue
+            except Exception as exc:
+                print(f"[project_rag.mcp] stream error: {exc}", file=sys.stderr)
                 break
             if req is None:
                 break

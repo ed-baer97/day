@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type ColumnsMode,
@@ -89,6 +89,9 @@ export default function StationDetailPage({
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [selectedShiftReport, setSelectedShiftReport] = useState<ShiftDetail | null>(null);
   const [shiftReportBusyId, setShiftReportBusyId] = useState<string | null>(null);
+  const stationIdRef = useRef(stationId);
+  const shiftReportReqRef = useRef(0);
+  stationIdRef.current = stationId;
 
   const stations = owner ? catalog.stations : catalog.stations.filter((row) => row.is_active);
   const index = stations.findIndex((row) => row.id === stationId);
@@ -98,60 +101,70 @@ export default function StationDetailPage({
   const untilIso = range.end.toISOString();
 
   useEffect(() => {
+    shiftReportReqRef.current += 1;
     setSelectedShiftReport(null);
+    setShiftReportBusyId(null);
+    setDevices([]);
+    setTankStates({});
+    setDispenses([]);
+    setShifts([]);
+    setDiscrepancyEvents([]);
   }, [stationId]);
 
   useEffect(() => {
     let alive = true;
+    let inFlight = false;
     async function loadExtra() {
-      const dispPromise = api.stationDispenses(stationId, sinceIso, 5000, untilIso).catch(() => []);
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const list = await api.tankDevices(stationId);
-        if (!alive) return;
-        setDevices(list);
-        const states = await Promise.all(
-          list.map(async (dev) => {
-            try {
-              const st = await api.stationTankState(stationId, dev.id);
-              return [dev.id, st] as const;
-            } catch {
-              return null;
-            }
-          })
-        );
-        if (!alive) return;
-        const map: Record<string, TankIngestState> = {};
-        for (const item of states) {
-          if (item) map[item[0]] = item[1];
-        }
-        setTankStates(map);
-      } catch {
-        if (!alive) return;
-        setDevices([]);
-        setTankStates({});
-      }
-
-      const dispRows = await dispPromise;
-      if (alive) setDispenses(dispRows);
-
-      if (canSeeStaffAndShifts) {
-        api
-          .stationShifts(stationId, 30)
-          .then((rows) => {
-            if (alive) setShifts(rows);
-          })
-          .catch(() => {
-            if (alive) setShifts([]);
-          });
-      }
-
-      if (canManage) {
+        const dispPromise = api.stationDispenses(stationId, sinceIso, 5000, untilIso).catch(() => null);
         try {
-          const evs = await api.events(stationId, false);
-          if (alive) setDiscrepancyEvents(evs);
+          const list = await api.tankDevices(stationId);
+          if (!alive) return;
+          setDevices(list);
+          const states = await Promise.all(
+            list.map(async (dev) => {
+              try {
+                const st = await api.stationTankState(stationId, dev.id);
+                return [dev.id, st] as const;
+              } catch {
+                return null;
+              }
+            })
+          );
+          if (!alive) return;
+          const map: Record<string, TankIngestState> = {};
+          for (const item of states) {
+            if (item) map[item[0]] = item[1];
+          }
+          setTankStates(map);
         } catch {
-          if (alive) setDiscrepancyEvents([]);
+          /* временная ошибка опроса не стирает текущие устройства */
         }
+
+        const dispRows = await dispPromise;
+        if (alive && dispRows !== null) setDispenses(dispRows);
+
+        if (canSeeStaffAndShifts) {
+          try {
+            const rows = await api.stationShifts(stationId, 30);
+            if (alive) setShifts(rows);
+          } catch {
+            /* временная ошибка опроса */
+          }
+        }
+
+        if (canManage) {
+          try {
+            const evs = await api.events(stationId, false);
+            if (alive) setDiscrepancyEvents(evs);
+          } catch {
+            /* временная ошибка опроса */
+          }
+        }
+      } finally {
+        inFlight = false;
       }
     }
     void loadExtra();
@@ -933,14 +946,23 @@ export default function StationDetailPage({
                             className="btn secondary small"
                             disabled={shiftReportBusyId === sh.id}
                             onClick={async () => {
+                              const reqId = ++shiftReportReqRef.current;
+                              const targetStationId = station.id;
                               setShiftReportBusyId(sh.id);
                               try {
-                                const detail = await api.shiftReport(station.id, sh.id);
+                                const detail = await api.shiftReport(targetStationId, sh.id);
+                                if (shiftReportReqRef.current !== reqId || stationIdRef.current !== targetStationId) {
+                                  return;
+                                }
                                 setSelectedShiftReport(detail);
                               } catch (err) {
-                                toast.err(messageOf(err));
+                                if (shiftReportReqRef.current === reqId) {
+                                  toast.err(messageOf(err));
+                                }
                               } finally {
-                                setShiftReportBusyId(null);
+                                if (shiftReportReqRef.current === reqId) {
+                                  setShiftReportBusyId(null);
+                                }
                               }
                             }}
                           >

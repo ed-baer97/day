@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -155,6 +156,7 @@ class RagEngine:
         self.config = config or RagConfig.from_env()
         self.store = RagStore(self.config.db_path)
         self.embedder = embedder or create_embedder(self.config)
+        self._lock = threading.RLock()
         # model_id, last_indexed_at, chunk ids, paths, subsystems, kinds, is_test, matrix
         self._vec_cache: tuple[
             str,
@@ -242,135 +244,139 @@ class RagEngine:
             raise
 
         try:
-            scanned = self.scan_workspace()
-            db_files = self.store.get_files_map()
-            prev_model = self.store.get_meta("embedding_model")
-            now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            with self._lock:
+                scanned = self.scan_workspace()
+                db_files = self.store.get_files_map()
+                prev_model = self.store.get_meta("embedding_model")
+                now_iso = datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
-            deleted = [p for p in db_files if p not in scanned]
-            indexed_count = 0
-            skipped_count = 0
-            reembedded_count = 0
-            mtime_updates: list[tuple[str, float, int]] = []
-            files_to_index: list[tuple[str, float, int, str]] = []
+                deleted = [p for p in db_files if p not in scanned]
+                indexed_count = 0
+                skipped_count = 0
+                reembedded_count = 0
+                mtime_updates: list[tuple[str, float, int]] = []
+                files_to_index: list[tuple[str, float, int, str]] = []
 
-            for rel_path, (mtime, size_bytes) in scanned.items():
-                prev = db_files.get(rel_path)
-                if not force and prev is not None:
-                    if abs(prev.mtime - mtime) <= 1e-4 and prev.size_bytes == size_bytes:
+                for rel_path, (mtime, size_bytes) in scanned.items():
+                    prev = db_files.get(rel_path)
+                    if not force and prev is not None:
+                        if abs(prev.mtime - mtime) <= 1e-4 and prev.size_bytes == size_bytes:
+                            skipped_count += 1
+                            continue
+
+                    abs_path = self.config.root_dir / rel_path
+                    try:
+                        sha = _sha256_file(abs_path)
+                    except OSError:
+                        continue
+
+                    if not force and prev is not None and prev.sha256 == sha:
+                        mtime_updates.append((rel_path, mtime, size_bytes))
                         skipped_count += 1
                         continue
 
-                abs_path = self.config.root_dir / rel_path
-                try:
-                    sha = _sha256_file(abs_path)
-                except OSError:
-                    continue
+                    files_to_index.append((rel_path, mtime, size_bytes, sha))
 
-                if not force and prev is not None and prev.sha256 == sha:
-                    mtime_updates.append((rel_path, mtime, size_bytes))
-                    skipped_count += 1
-                    continue
+                if deleted or mtime_updates:
+                    with self.store.session() as conn:
+                        if deleted:
+                            self.store.delete_files(deleted, conn=conn)
+                        for rel_path, mtime, size_bytes in mtime_updates:
+                            self.store.update_file_mtime(rel_path, mtime, size_bytes, conn=conn)
 
-                files_to_index.append((rel_path, mtime, size_bytes, sha))
+                batch_files: list[tuple[FileMeta, list[ChunkRecord], list, list, list]] = []
+                batch_chunks: list[ChunkRecord] = []
 
-            if deleted or mtime_updates:
-                with self.store.session() as conn:
-                    if deleted:
-                        self.store.delete_files(deleted, conn=conn)
-                    for rel_path, mtime, size_bytes in mtime_updates:
-                        self.store.update_file_mtime(rel_path, mtime, size_bytes, conn=conn)
+                def _flush_batch() -> None:
+                    nonlocal indexed_count
+                    if not batch_files:
+                        return
+                    write_embeddings = embed and bool(batch_chunks)
+                    if write_embeddings:
+                        passages = [_passage_text(c) for c in batch_chunks]
+                        all_embeddings = self.embedder.embed_passages(passages)
+                    else:
+                        all_embeddings = np.zeros((0, 0), dtype=np.float32)
 
-            batch_files: list[tuple[FileMeta, list[ChunkRecord], list, list, list]] = []
-            batch_chunks: list[ChunkRecord] = []
+                    offset = 0
+                    with self.store.session() as conn:
+                        for fmeta, fchunks, fsyms, fedges, fmounts in batch_files:
+                            count = len(fchunks)
+                            file_write = write_embeddings and count > 0
+                            if file_write:
+                                f_emb = all_embeddings[offset : offset + count]
+                                offset += count
+                            else:
+                                f_emb = np.zeros((0, 0), dtype=np.float32)
+                            self.store.replace_file_data(
+                                file_meta=fmeta,
+                                chunks=fchunks,
+                                symbols=fsyms,
+                                edges=fedges,
+                                embeddings=f_emb,
+                                model_id=self.embedder.model_id,
+                                conn=conn,
+                                router_mounts=fmounts,
+                                write_embeddings=file_write,
+                            )
+                            indexed_count += 1
+                    batch_files.clear()
+                    batch_chunks.clear()
 
-            def _flush_batch() -> None:
-                nonlocal indexed_count
-                if not batch_files:
-                    return
-                write_embeddings = embed and bool(batch_chunks)
-                if write_embeddings:
-                    passages = [_passage_text(c) for c in batch_chunks]
-                    all_embeddings = self.embedder.embed_passages(passages)
-                else:
-                    all_embeddings = np.zeros((0, 0), dtype=np.float32)
-
-                offset = 0
-                with self.store.session() as conn:
-                    for fmeta, fchunks, fsyms, fedges, fmounts in batch_files:
-                        count = len(fchunks)
-                        file_write = write_embeddings and count > 0
-                        if file_write:
-                            f_emb = all_embeddings[offset : offset + count]
-                            offset += count
-                        else:
-                            f_emb = np.zeros((0, 0), dtype=np.float32)
-                        self.store.replace_file_data(
-                            file_meta=fmeta,
-                            chunks=fchunks,
-                            symbols=fsyms,
-                            edges=fedges,
-                            embeddings=f_emb,
-                            model_id=self.embedder.model_id,
-                            conn=conn,
-                            router_mounts=fmounts,
-                            write_embeddings=file_write,
+                for rel_path, mtime, size_bytes, sha in files_to_index:
+                    try:
+                        chunks, symbols, edges, mounts = chunk_file_with_mounts(
+                            self.config.root_dir, rel_path, self.config
                         )
-                        indexed_count += 1
-                batch_files.clear()
-                batch_chunks.clear()
+                    except OSError:
+                        continue
+                    file_meta = FileMeta(
+                        rel_path=rel_path,
+                        sha256=sha,
+                        mtime=mtime,
+                        size_bytes=size_bytes,
+                        subsystem=classify_subsystem(rel_path),
+                        language=detect_language(rel_path),
+                        is_test=is_test_path(rel_path),
+                        indexed_at=now_iso,
+                    )
+                    batch_files.append((file_meta, chunks, symbols, edges, mounts))
+                    batch_chunks.extend(chunks)
+                    if len(batch_chunks) >= 64 or len(batch_files) >= 20:
+                        _flush_batch()
+                _flush_batch()
 
-            for rel_path, mtime, size_bytes, sha in files_to_index:
-                chunks, symbols, edges, mounts = chunk_file_with_mounts(
-                    self.config.root_dir, rel_path, self.config
-                )
-                file_meta = FileMeta(
-                    rel_path=rel_path,
-                    sha256=sha,
-                    mtime=mtime,
-                    size_bytes=size_bytes,
-                    subsystem=classify_subsystem(rel_path),
-                    language=detect_language(rel_path),
-                    is_test=is_test_path(rel_path),
-                    indexed_at=now_iso,
-                )
-                batch_files.append((file_meta, chunks, symbols, edges, mounts))
-                batch_chunks.extend(chunks)
-                if len(batch_chunks) >= 64 or len(batch_files) >= 20:
-                    _flush_batch()
-            _flush_batch()
+                # A degraded embedder (ONNX model failed to load) must never overwrite or prune
+                # the real model's vectors: index text/FTS/symbols only and keep stored embeddings.
+                degraded = self._embedder_degraded()
+                if reembed_stale and not degraded:
+                    stale_chunks = self.store.load_chunks_needing_embedding(self.embedder.model_id)
+                    if stale_chunks:
+                        for pos in range(0, len(stale_chunks), 256):
+                            chunk_batch = stale_chunks[pos : pos + 256]
+                            chunk_ids = [c["chunk_id"] for c in chunk_batch]
+                            passages = [_passage_text(c) for c in chunk_batch]
+                            embeddings = self.embedder.embed_passages(passages)
+                            self.store.upsert_embeddings(
+                                chunk_ids=chunk_ids,
+                                embeddings=embeddings,
+                                model_id=self.embedder.model_id,
+                                prune_other_models=False,
+                            )
+                        self.store.prune_stale_embeddings(self.embedder.model_id)
+                        reembedded_count = len(stale_chunks)
 
-            # A degraded embedder (ONNX model failed to load) must never overwrite or prune
-            # the real model's vectors: index text/FTS/symbols only and keep stored embeddings.
-            degraded = self._embedder_degraded()
-            if reembed_stale and not degraded:
-                stale_chunks = self.store.load_chunks_needing_embedding(self.embedder.model_id)
-                if stale_chunks:
-                    for pos in range(0, len(stale_chunks), 256):
-                        chunk_batch = stale_chunks[pos : pos + 256]
-                        chunk_ids = [c["chunk_id"] for c in chunk_batch]
-                        passages = [_passage_text(c) for c in chunk_batch]
-                        embeddings = self.embedder.embed_passages(passages)
-                        self.store.upsert_embeddings(
-                            chunk_ids=chunk_ids,
-                            embeddings=embeddings,
-                            model_id=self.embedder.model_id,
-                            prune_other_models=False,
-                        )
-                    self.store.prune_stale_embeddings(self.embedder.model_id)
-                    reembedded_count = len(stale_chunks)
+                if indexed_count > 0 or deleted or force or prev_model is None:
+                    resolve_edge_targets(self.store)
+                    resolve_endpoint_prefixes(self.store)
 
-            if indexed_count > 0 or deleted or force or prev_model is None:
-                resolve_edge_targets(self.store)
-                resolve_endpoint_prefixes(self.store)
+                with self.store.session() as conn:
+                    if embed and (reembed_stale or prev_model is None) and not degraded:
+                        self.store.set_meta("embedding_model", self.embedder.model_id, conn=conn)
+                    self.store.set_meta("last_indexed_at", now_iso, conn=conn)
+                self._vec_cache = None
 
-            with self.store.session() as conn:
-                if embed and (reembed_stale or prev_model is None) and not degraded:
-                    self.store.set_meta("embedding_model", self.embedder.model_id, conn=conn)
-                self.store.set_meta("last_indexed_at", now_iso, conn=conn)
-            self._vec_cache = None
-
-            stats = self.store.get_stats()
+                stats = self.store.get_stats()
         finally:
             lock_ctx.__exit__(None, None, None)
 
@@ -433,38 +439,39 @@ class RagEngine:
     def _get_vector_cache(
         self,
     ) -> tuple[list[str], list[str], list[str], list[str], np.ndarray, np.ndarray]:
-        token = self._index_token()
-        if (
-            self._vec_cache is not None
-            and self._vec_cache[0] == self.embedder.model_id
-            and self._vec_cache[1] == token
-        ):
-            return (
-                self._vec_cache[2],
-                self._vec_cache[3],
-                self._vec_cache[4],
-                self._vec_cache[5],
-                self._vec_cache[6],
-                self._vec_cache[7],
+        with self._lock:
+            token = self._index_token()
+            if (
+                self._vec_cache is not None
+                and self._vec_cache[0] == self.embedder.model_id
+                and self._vec_cache[1] == token
+            ):
+                return (
+                    self._vec_cache[2],
+                    self._vec_cache[3],
+                    self._vec_cache[4],
+                    self._vec_cache[5],
+                    self._vec_cache[6],
+                    self._vec_cache[7],
+                )
+            chunk_ids, rel_paths, subsystems, kinds, is_tests, mat = (
+                self.store.load_embeddings_with_meta(self.embedder.model_id)
             )
-        chunk_ids, rel_paths, subsystems, kinds, is_tests, mat = (
-            self.store.load_embeddings_with_meta(self.embedder.model_id)
-        )
-        token_after = self._index_token()
-        if token_after == token:
-            self._vec_cache = (
-                self.embedder.model_id,
-                token,
-                chunk_ids,
-                rel_paths,
-                subsystems,
-                kinds,
-                is_tests,
-                mat,
-            )
-        else:
-            self._vec_cache = None
-        return chunk_ids, rel_paths, subsystems, kinds, is_tests, mat
+            token_after = self._index_token()
+            if token_after == token:
+                self._vec_cache = (
+                    self.embedder.model_id,
+                    token,
+                    chunk_ids,
+                    rel_paths,
+                    subsystems,
+                    kinds,
+                    is_tests,
+                    mat,
+                )
+            else:
+                self._vec_cache = None
+            return chunk_ids, rel_paths, subsystems, kinds, is_tests, mat
 
     def search(
         self,
@@ -505,7 +512,8 @@ class RagEngine:
         vec_ranks: list[tuple[str, float]] = []
         chunk_ids, _rel_paths, subsystems, chunk_kinds, is_tests, mat = self._get_vector_cache()
         if chunk_ids and mat.size > 0:
-            qvec = self.embedder.embed_query(query)
+            with self._lock:
+                qvec = self.embedder.embed_query(query)
             if qvec.shape[0] == mat.shape[1]:
                 mask = np.ones(len(chunk_ids), dtype=bool)
                 if not effective_tests:
@@ -746,6 +754,11 @@ class RagEngine:
         model_mismatch = bool(
             indexed_model and indexed_model != "none" and indexed_model != self.embedder.model_id
         )
+        missing_emb = (
+            self.store.count_chunks_needing_embedding(self.embedder.model_id)
+            if self.embedder.is_semantic and not model_mismatch
+            else 0
+        )
         result = {
             "root_dir": str(self.config.root_dir),
             "db_path": str(self.config.db_path),
@@ -757,12 +770,21 @@ class RagEngine:
             "is_semantic": self.embedder.is_semantic,
             "stale_changed_files": len(changed),
             "stale_deleted_files": len(deleted),
+            "chunks_missing_embeddings": missing_emb,
             "stats": stats,
         }
+        hints: list[str] = []
         if model_mismatch:
-            result["hint"] = (
+            hints.append(
                 "Index was built with another model; semantic search falls back to BM25. "
                 "Restart the MCP server if its config is stale, or run `cli.py index` / "
                 "rag_reindex to migrate the index to the active model."
             )
+        if missing_emb > 0:
+            hints.append(
+                f"{missing_emb} chunk(s) lack embeddings for {self.embedder.model_id}. "
+                "Run `python tools/project_rag/cli.py index` or `rag_reindex` to compute missing vectors."
+            )
+        if hints:
+            result["hint"] = " ".join(hints)
         return result

@@ -931,3 +931,49 @@ def test_mcp_query_refreshes_text_without_passage_embeddings(mini_repo: Path) ->
     text = resp["result"]["content"][0]["text"]
     assert "sync.py" in text
 
+
+def test_status_reports_missing_embeddings_and_git_porcelain_preserves_leading_space(
+    mini_repo: Path, tmp_path: Path, monkeypatch
+) -> None:
+    from tools.project_console.git_info import get_git_summary
+    from tools.project_rag.mcp_server import McpServer
+
+    cfg = RagConfig(root_dir=mini_repo, embedding_backend="hash")
+    engine = RagEngine(config=cfg)
+    engine.index()
+    assert engine.status()["chunks_missing_embeddings"] == 0
+
+    target = mini_repo / "station-edge" / "agzs_edge" / "sync.py"
+    target.write_text(target.read_text(encoding="utf-8") + "\n# missing-emb\n", encoding="utf-8")
+    os.utime(target, (time.time() + 10, time.time() + 10))
+
+    # hash embedder marks is_semantic=False, so simulate semantic model id to test missing counter
+    engine.embedder.is_semantic = True  # type: ignore[misc]
+    McpServer(engine).handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "rag_search", "arguments": {"query": "sync"}},
+        }
+    )
+    st = engine.status()
+    assert st["chunks_missing_embeddings"] > 0
+    assert "cli.py index" in st.get("hint", "")
+
+    class _FakeProc:
+        def __init__(self, stdout: str) -> None:
+            self.returncode = 0
+            self.stdout = stdout
+
+    def _fake_run(cmd, **_kwargs):
+        if "rev-parse" in cmd:
+            return _FakeProc("main\n")
+        if "status" in cmd:
+            return _FakeProc(" M backend/app/main.py\n?? new.py\n")
+        return _FakeProc("")
+
+    monkeypatch.setattr("tools.project_console.git_info.subprocess.run", _fake_run)
+    summary = get_git_summary(tmp_path)
+    assert summary["changed_files"][0] == {"status": "M", "path": "backend/app/main.py"}
+

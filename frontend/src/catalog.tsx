@@ -52,6 +52,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, [caps.admin]);
 
   useEffect(() => {
+    removedStationIds.current.clear();
+    removedTruckIds.current.clear();
     if (!session || !caps.knownRole) {
       reqIdRef.current += 1;
       setStations([]);

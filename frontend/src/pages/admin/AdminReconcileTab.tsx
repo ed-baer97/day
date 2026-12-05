@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { api, type BalanceSnapshot, type CatalogStation } from "../../api/client";
 import { messageOf } from "../../catalog";
 import {
@@ -71,6 +71,7 @@ export default function AdminReconcileTab({
   const [snapshotsStation, setSnapshotsStation] = useState<{ id: string; name: string } | null>(null);
   const [snapshots, setSnapshots] = useState<BalanceSnapshot[]>([]);
   const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const snapshotsReqRef = useRef(0);
 
   const scopedStations = useMemo(
     () => (scope === "active" ? enriched.filter((x) => x.row.is_active) : enriched),
@@ -193,16 +194,21 @@ export default function AdminReconcileTab({
   }
 
   async function loadSnapshots(stationId: string, stationName: string) {
+    const reqId = ++snapshotsReqRef.current;
     setSnapshotsStation({ id: stationId, name: stationName });
     setSnapshotsLoading(true);
     try {
       const list = await api.stationSnapshots(stationId);
+      if (snapshotsReqRef.current !== reqId) return;
       setSnapshots(list);
     } catch (err) {
+      if (snapshotsReqRef.current !== reqId) return;
       setSnapshots([]);
       toast.err(messageOf(err));
     } finally {
-      setSnapshotsLoading(false);
+      if (snapshotsReqRef.current === reqId) {
+        setSnapshotsLoading(false);
+      }
     }
   }
 
@@ -351,8 +357,12 @@ export default function AdminReconcileTab({
                     const bStatus = (tank.balance_status || "unknown") as
                       | "ok"
                       | "warn"
+                      | "outside_band"
                       | "shortage"
                       | "surplus"
+                      | "measurement_error"
+                      | "unregistered_receipt"
+                      | "unregistered_dispense"
                       | "unknown";
                     return (
                       <tr key={tank.id}>
@@ -471,7 +481,16 @@ export default function AdminReconcileTab({
                 </thead>
                 <tbody>
                   {snapshots.map((snap) => {
-                    const st = snap.status as "ok" | "warn" | "shortage" | "surplus";
+                    const st = snap.status as
+                      | "ok"
+                      | "warn"
+                      | "outside_band"
+                      | "shortage"
+                      | "surplus"
+                      | "measurement_error"
+                      | "unregistered_receipt"
+                      | "unregistered_dispense"
+                      | "unknown";
                     return (
                       <tr key={snap.id}>
                         <td>{dateTime(snap.created_at)}</td>

@@ -1,7 +1,7 @@
 """Тесты локальной БД SQLite, очереди outbox и идемпотентной синхронизации с VPS."""
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from agzs_edge.config import EdgeSettings
@@ -547,5 +547,65 @@ def test_outbox_401_stops_retry_storm_without_losing_sales_and_requeues(tmp_path
     statuses = dict(conn.execute("SELECT external_txn_id, status FROM outbox_queue").fetchall())
     conn.close()
     assert statuses == {"auth-txn-1": "sent", "auth-txn-2": "sent", "auth-txn-3": "sent"}
+
+
+def test_outbox_5xx_and_single_network_error_abort_without_storm(tmp_path: Path) -> None:
+    db_path = tmp_path / "outage.db"
+    db = EdgeDatabase(db_path)
+    t0 = datetime(2026, 11, 22, 11, 0, 0, tzinfo=timezone.utc)
+
+    for idx in range(1, 5):
+        disp = CompletedDispense(
+            external_txn_id=f"outage-txn-{idx}",
+            pump_address=1,
+            mode="dose",
+            preset_ml=5000,
+            dispensed_ml=5000,
+            volume_liters=5.0,
+            price_kzt_per_liter=72.0,
+            final_state_code="07",
+            error_code="00",
+            started_at=t0,
+            finished_at=t0,
+            last_raw_frame_hex="01 30 31",
+        )
+        db.record_completed_dispense(
+            disp,
+            station_id="a2222222-2222-2222-2222-222222222201",
+            dispenser_id="d2222222-2222-2222-2222-222222222201",
+            tank_id="b2222222-2222-2222-2222-222222222201",
+            now=t0,
+        )
+
+    single_calls = 0
+
+    def _single(_u: str, _t: str, _p: str) -> VpsSendResult:
+        nonlocal single_calls
+        single_calls += 1
+        return VpsSendResult(ok=False, status_code=0, error_text="down")
+
+    worker_503 = OutboxSyncWorker(
+        db,
+        vps_base_url="https://vps.example.com",
+        device_token="tok",
+        sender=_single,
+        batch_sender=lambda _u, _t, _items: VpsSendResult(ok=False, status_code=503, error_text="HTTP 503"),
+    )
+    sent, failed = worker_503.flush_due(limit=10, now=t0)
+    assert sent == 0 and failed == 4
+    assert single_calls == 0
+
+    # При 422 батч переходит на поштучную, но на 503/0 прерывает цикл без перебора остальных
+    t1 = t0 + timedelta(minutes=10)
+    worker_422_then_down = OutboxSyncWorker(
+        db,
+        vps_base_url="https://vps.example.com",
+        device_token="tok",
+        sender=_single,
+        batch_sender=lambda _u, _t, _items: VpsSendResult(ok=False, status_code=422, error_text="HTTP 422"),
+    )
+    worker_422_then_down.flush_due(limit=10, now=t1)
+    assert single_calls == 1
+    assert "outbox_failed" in db.summary()
 
 

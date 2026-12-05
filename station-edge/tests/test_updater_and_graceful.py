@@ -232,7 +232,7 @@ def test_updater_scenarios_up_to_date_success_sha_fail_busy_and_rollback(tmp_pat
     )
     res_bad_sha = updater_bad_sha.run_update()
     assert res_bad_sha.status == "failed"
-    assert not (releases_dir / "agzs_edge-0.2.0.whl").exists()
+    assert not (releases_dir / "agzs_edge-0.2.0-py3-none-any.whl").exists()
 
     # 3. Колонка занята наливом -> deferred_busy
     now = datetime.now(timezone.utc)
@@ -275,7 +275,7 @@ def test_updater_scenarios_up_to_date_success_sha_fail_busy_and_rollback(tmp_pat
     )
     res_ok = updater_ok.run_update(restart_cmd="systemctl restart station-edge.service")
     assert res_ok.status == "updated"
-    assert installed == ["agzs_edge-0.2.0.whl"]
+    assert installed == ["agzs_edge-0.2.0-py3-none-any.whl"]
     assert restarted == ["systemctl restart station-edge.service"]
     assert compute_sha256(Path((releases_dir / "current_wheel.txt").read_text(encoding="utf-8").strip())) == wheel_sha
     assert heartbeats[-1]["current_version"] == "0.2.0"
@@ -309,7 +309,7 @@ def test_updater_scenarios_up_to_date_success_sha_fail_busy_and_rollback(tmp_pat
     )
     res_rb = updater_rb.run_update(restart_cmd="systemctl restart station-edge.service")
     assert res_rb.status == "rolled_back"
-    assert rollback_installs == ["agzs_edge-0.3.0.whl", "agzs_edge-0.2.0.whl"]
+    assert rollback_installs == ["agzs_edge-0.3.0-py3-none-any.whl", "agzs_edge-0.2.0-py3-none-any.whl"]
     assert rollback_restarts == ["systemctl restart station-edge.service"]
     assert heartbeats[-1]["update_status"] == "rolled_back"
     assert heartbeats[-1]["current_version"] == "0.2.0"
@@ -676,7 +676,7 @@ def test_updater_calls_lock_and_unlock_pumps_on_success_and_rollback(tmp_path: P
     assert res_ok.status == "updated"
     assert events == [
         "lock_0.17",
-        "install:agzs_edge-0.2.0.whl",
+        "install:agzs_edge-0.2.0-py3-none-any.whl",
         "restart:systemctl restart station-edge.service",
         "unlock_0.18",
     ]
@@ -712,8 +712,8 @@ def test_updater_calls_lock_and_unlock_pumps_on_success_and_rollback(tmp_path: P
     assert res_rb.status == "rolled_back"
     assert events == [
         "lock_0.17",
-        "install:agzs_edge-0.3.0.whl",
-        "install:agzs_edge-0.2.0.whl",
+        "install:agzs_edge-0.3.0-py3-none-any.whl",
+        "install:agzs_edge-0.2.0-py3-none-any.whl",
         "restart:systemctl restart station-edge.service",
         "unlock_0.18",
     ]
@@ -812,7 +812,7 @@ def test_updater_hmac_signature_verification_and_resume(tmp_path: Path) -> None:
     )
     ok_res = ok_updater.run_update()
     assert ok_res.status == "updated"
-    assert installed == ["agzs_edge-0.2.0.whl"]
+    assert installed == ["agzs_edge-0.2.0-py3-none-any.whl"]
 
     # 2b. Ed25519 подпись и запрет downgrade на HMAC при заданном release_public_key
     priv_hex, pub_hex = generate_ed25519_keypair()
@@ -871,7 +871,7 @@ def test_updater_hmac_signature_verification_and_resume(tmp_path: Path) -> None:
         unlock_pumps_fn=lambda: None,
     )
     assert ed_ok.run_update().status == "updated"
-    assert installed == ["agzs_edge-0.2.0.whl"]
+    assert installed == ["agzs_edge-0.2.0-py3-none-any.whl"]
 
     # 3. Если require_release_signature=True, но ключ не задан на станции — обновление запрещено
     nokey_settings = EdgeSettings(
@@ -1224,6 +1224,50 @@ def test_updater_fail_closed_when_db_unreadable_and_cleans_stale_marker(tmp_path
     )
     bad_res = bad_ver_updater.run_update(wait_idle_sec=0.0)
     assert bad_res.status == "failed"
+
+
+def test_updater_saves_pep427_wheel_filename_and_scripts_import(tmp_path: Path) -> None:
+    import importlib.util
+
+    db_path = tmp_path / "wheel.db"
+    EdgeDatabase(db_path)
+    settings = EdgeSettings(
+        db_path=db_path,
+        releases_dir=tmp_path / "releases",
+        vps_base_url="https://vps.example.com",
+        require_release_signature=False,
+        update_idle_quiet_sec=0.0,
+    )
+    wheel_bytes = b"wheel-pep427"
+    sha = hashlib.sha256(wheel_bytes).hexdigest()
+    seen_paths: list[Path] = []
+    updater = EdgeUpdater(
+        settings,
+        db=EdgeDatabase(db_path),
+        current_version="0.1.0",
+        manifest_fetcher=lambda *a, **kw: ReleaseManifest(
+            version="0.2.0",
+            artifact_url="https://vps.example.com/releases/agzs_edge-0.2.0.whl",
+            sha256=sha,
+        ),
+        artifact_downloader=lambda _u, d, **kw: (d.parent.mkdir(parents=True, exist_ok=True), d.write_bytes(wheel_bytes), d)[2],
+        installer_fn=lambda p: seen_paths.append(p),
+        self_test_fn=lambda: True,
+        heartbeat_fn=lambda *a, **kw: True,
+        sleep_fn=lambda _s: None,
+    )
+    res = updater.run_update(wait_idle_sec=0.0)
+    assert res.status == "updated"
+    assert len(seen_paths) == 1
+    assert seen_paths[0].name == "agzs_edge-0.2.0-py3-none-any.whl"
+
+    scripts_dir = Path(__file__).resolve().parents[1] / "scripts"
+    for script_name in ("pump_start_10s.py", "pump_start_2s.py", "pump_start_ready_10s.py"):
+        spec = importlib.util.spec_from_file_location(script_name[:-3], scripts_dir / script_name)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        assert hasattr(mod, "main")
 
 
 

@@ -74,14 +74,21 @@ class Settings(BaseSettings):
         """Запрещает запуск в postgres-режиме с дефолтными паролем админа или секретом подписи."""
         if not self.use_postgres or self.auth_disabled:
             return
-        if self.admin_password.strip() in {"lpg-admin", "change-me"} or len(self.admin_password.strip()) < 8:
+        admin_pwd = self.admin_password.strip()
+        if (
+            admin_pwd in {"lpg-admin", "change-me"}
+            or admin_pwd.lower().startswith("replace-with-")
+            or len(admin_pwd) < 8
+        ):
             raise RuntimeError(
                 "Небезопасный ADMIN_PASSWORD для ACCOUNT_STORE=postgres: "
                 "задайте собственный пароль длиной не менее 8 символов в .env"
             )
+        secret = self.auth_secret.strip()
         if (
-            self.auth_secret.strip() in {"lpg-dev-secret-change-me", "change-me"}
-            or len(self.auth_secret.strip()) < 16
+            secret in {"lpg-dev-secret-change-me", "change-me"}
+            or secret.lower().startswith("replace-with-")
+            or len(secret) < 16
         ):
             raise RuntimeError(
                 "Небезопасный AUTH_SECRET для ACCOUNT_STORE=postgres: "

@@ -28,7 +28,7 @@ from app.routers import (
     trucks,
 )
 from app.schemas.common import HealthOut
-from app.services.boot import ensure_seed_stations, import_state_if_empty, restore_memory_state, run_migrations
+from app.services.boot import import_state_if_empty, restore_memory_state, run_migrations
 from app.services.shelly_link import shelly_poller
 
 
@@ -45,7 +45,6 @@ async def lifespan(_app: FastAPI):
             settings.validate_production_secrets()
             run_migrations()
             import_state_if_empty()
-            ensure_seed_stations()
         else:
             restore_memory_state()
         shelly_poller.start()
@@ -106,7 +105,29 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix=prefix)
 
     @app.get("/health", response_model=HealthOut, tags=["health"])
-    def health() -> HealthOut:
+    def health() -> HealthOut | JSONResponse:
+        testing = (
+            "PYTEST_CURRENT_TEST" in os.environ
+            or os.environ.get("TESTING") == "true"
+            or os.environ.get("AUTH_DISABLED") == "true"
+        )
+        if settings.use_postgres and not testing:
+            from sqlalchemy import text
+
+            from app.database import SessionLocal
+
+            try:
+                with SessionLocal() as db:
+                    db.execute(text("SELECT 1"))
+            except Exception:
+                return JSONResponse(
+                    status_code=503,
+                    content={
+                        "status": "db_unavailable",
+                        "service": settings.app_name,
+                        "version": settings.app_version,
+                    },
+                )
         return HealthOut(status="ok", service=settings.app_name, version=settings.app_version)
 
     return app
