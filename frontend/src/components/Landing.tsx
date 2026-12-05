@@ -57,8 +57,9 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
     });
   }, [levels, byCode]);
 
+  // Последний замер остаётся на витрине, даже если датчик уже не на связи.
   const liveStations = useMemo(
-    () => enrichedStations.filter((item) => item.online),
+    () => enrichedStations.filter((item) => item.hasReading),
     [enrichedStations]
   );
 
@@ -358,7 +359,7 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
             ) : null}
             {!levelsLoading && liveStations.length === 0 ? (
               <p className="dash-muted" style={{ marginTop: 18 }}>
-                Нет заправок с активным датчиком.
+                Нет заправок с известным остатком.
               </p>
             ) : null}
             {!levelsLoading && liveStations.length > 0 && visibleStations.length === 0 ? (
