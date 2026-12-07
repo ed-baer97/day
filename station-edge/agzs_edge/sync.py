@@ -34,6 +34,36 @@ class VpsSendResult:
     error_text: str = ""
 
 
+_DEFAULT_URLOPEN = urllib.request.urlopen
+_MAX_VPS_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Запрещает автоматические HTTP-редиректы, чтобы X-Device-Token не утёк на чужой хост."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(
+            req.full_url,
+            code,
+            f"HTTP-редирект на {newurl} запрещён для запросов с X-Device-Token",
+            headers,
+            fp,
+        )
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+
+
+def _read_bounded(stream, max_bytes: int) -> bytes:  # noqa: ANN001
+    try:
+        raw = stream.read(max_bytes + 1)
+    except TypeError:
+        raw = stream.read()
+    if len(raw) > max_bytes:
+        raise ValueError(f"Ответ VPS превысил допустимый размер ({max_bytes} байт)")
+    return raw
+
+
 def send_vps_request(
     base_url: str,
     path: str,
@@ -61,14 +91,19 @@ def send_vps_request(
     data = None if body_text is None else body_text.encode("utf-8")
     req = urllib.request.Request(url=url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-            raw_text = resp.read().decode("utf-8", errors="replace")
+        open_fn = (
+            _NO_REDIRECT_OPENER.open
+            if urllib.request.urlopen is _DEFAULT_URLOPEN
+            else urllib.request.urlopen
+        )
+        with open_fn(req, timeout=timeout_sec) as resp:
+            raw_text = _read_bounded(resp, _MAX_VPS_RESPONSE_BYTES).decode("utf-8", errors="replace")
             status_code = getattr(resp, "status", 200)
             return VpsSendResult(ok=True, status_code=status_code, response_text=raw_text)
     except urllib.error.HTTPError as exc:
         err_body = ""
         with contextlib.suppress(Exception):
-            err_body = exc.read().decode("utf-8", errors="replace")
+            err_body = _read_bounded(exc, _MAX_VPS_RESPONSE_BYTES).decode("utf-8", errors="replace")
         return VpsSendResult(
             ok=False,
             status_code=exc.code,
@@ -324,7 +359,10 @@ class OutboxSyncWorker:
                     logger.warning("Ошибка пакетной отправки (%s), переход на поштучную", exc)
 
             for idx, item in enumerate(chunk):
-                result = self._sender(self.vps_base_url, self.device_token, item.payload_json)
+                try:
+                    result = self._sender(self.vps_base_url, self.device_token, item.payload_json)
+                except Exception as exc:
+                    result = VpsSendResult(ok=False, status_code=0, error_text=f"Ошибка отправки: {exc}")
                 if result.ok:
                     self.db.mark_outbox_sent(item.external_txn_id, result.response_text)
                     sent_count += 1

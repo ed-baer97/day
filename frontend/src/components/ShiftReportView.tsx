@@ -10,16 +10,7 @@ import {
   tenge,
 } from "../format";
 import { sensorCue } from "../sensorBand";
-
-function formatDuration(startIso: string, endIso?: string | null): string {
-  const start = new Date(startIso).getTime();
-  const end = endIso ? new Date(endIso).getTime() : Date.now();
-  const diffMin = Math.max(0, Math.round((end - start) / 60000));
-  const hours = Math.floor(diffMin / 60);
-  const mins = diffMin % 60;
-  if (hours === 0) return `${mins} мин`;
-  return `${hours} ч ${mins} мин`;
-}
+import { formatDuration } from "../utils/duration";
 
 function renderTankSnapshotLines(tanks: ShiftTankSnapshot[]) {
   if (!tanks || tanks.length === 0) return null;
@@ -38,7 +29,11 @@ function renderTankSnapshotLines(tanks: ShiftTankSnapshot[]) {
 }
 
 function csvCell(value: string | number | null | undefined): string {
-  const text = value == null ? "" : String(value);
+  if (value == null) return '""';
+  let text = String(value);
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
   return `"${text.replace(/"/g, '""')}"`;
 }
 

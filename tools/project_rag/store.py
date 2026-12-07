@@ -840,10 +840,23 @@ class RagStore:
             ).fetchall()
         if not rows:
             return None
-        vecs = [np.frombuffer(r["vector"], dtype=np.float32) for r in rows]
+        target_dim = int(rows[0]["dim"])
+        vecs: list[np.ndarray] = []
+        for r in rows:
+            if int(r["dim"]) != target_dim:
+                continue
+            arr = np.frombuffer(r["vector"], dtype=np.float32)
+            if arr.shape == (target_dim,):
+                vecs.append(arr)
+        if not vecs:
+            return None
         mean = np.mean(np.vstack(vecs), axis=0)
         norm = float(np.linalg.norm(mean))
         return (mean / norm).astype(np.float32) if norm > 1e-12 else None
+
+    @staticmethod
+    def _escape_like(value: str) -> str:
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     def query_symbols(
         self,
@@ -855,9 +868,10 @@ class RagStore:
     ) -> list[dict]:
         where: list[str] = ["1=1"]
         params: list[object] = []
+        escaped_lower = self._escape_like(name.lower()) if name else ""
         if name:
-            where.append("(LOWER(name) LIKE ? OR LOWER(qualified_name) LIKE ?)")
-            pat = f"%{name.lower()}%"
+            where.append("(LOWER(name) LIKE ? ESCAPE '\\' OR LOWER(qualified_name) LIKE ? ESCAPE '\\')")
+            pat = f"%{escaped_lower}%"
             params.extend([pat, pat])
         if subsystem:
             where.append("subsystem = ?")
@@ -873,10 +887,10 @@ class RagStore:
         if name:
             order_by = (
                 "CASE WHEN LOWER(name) = ? THEN 0 "
-                "WHEN LOWER(name) LIKE ? THEN 1 ELSE 2 END, start_line"
+                "WHEN LOWER(name) LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, start_line"
             )
-            params.extend([name.lower(), f"{name.lower()}%"])
-        params.append(limit)
+            params.extend([name.lower(), f"{escaped_lower}%"])
+        params.append(max(1, int(limit)))
         sql = f"SELECT * FROM symbols WHERE {' AND '.join(where)} ORDER BY {order_by} LIMIT ?"
         with self.session() as conn:
             rows = conn.execute(sql, params).fetchall()

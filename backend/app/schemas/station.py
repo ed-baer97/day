@@ -57,12 +57,12 @@ class StationUpdate(BaseModel):
 
 class TankDeviceCreate(BaseModel):
     code: str = Field(min_length=1, max_length=64)
-    capacity_liters: float = Field(gt=0)
+    capacity_liters: float = Field(gt=0, le=10_000_000, allow_inf_nan=False)
 
 
 class TankDeviceUpdate(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=64)
-    capacity_liters: float | None = Field(default=None, gt=0)
+    capacity_liters: float | None = Field(default=None, gt=0, le=10_000_000, allow_inf_nan=False)
 
 
 class ShellyBind(BaseModel):

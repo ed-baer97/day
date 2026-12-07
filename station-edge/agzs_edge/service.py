@@ -533,7 +533,11 @@ class StationEdgeService:
 
     def _send_auto_reset_command(self, address: int, *, observed_at: datetime, reason: str) -> None:
         req = build_reset_command(address, checksum_mode=self._tx_checksum_mode())
-        res = self.link.send_command(address, req)
+        try:
+            res = self.link.send_command(address, req)
+        except Exception as exc:
+            logger.warning("Колонка #%d: ошибка отправки автосброса 0x37 (%s): %s", address, reason, exc)
+            return
         logger.info("Колонка #%d: отправлен автоматический СБРОС (0x37) (%s)", address, reason)
         if res.has_response:
             try:
@@ -750,7 +754,10 @@ class StationEdgeService:
         self._sync_wake_event.clear()
 
         def _sync_loop() -> None:
-            self._announce_vps()
+            try:
+                self._announce_vps()
+            except Exception as exc:
+                logger.warning("Ошибка первичного приветствия VPS: %s", exc)
             wait_sec = max(0.1, self.settings.sync_interval_sec) if self.settings.sync_interval_sec > 0 else 0.1
             while not self._sync_stop_event.is_set():
                 self._sync_wake_event.wait(timeout=wait_sec)
@@ -792,74 +799,78 @@ class StationEdgeService:
         # Опрос не шлёт «Пуск» (0x35). В режиме только чтения команда остаётся выключенной.
         computer_sends_start = False
         port_lock: ExclusivePortLock | None = None
-        if self.settings.source_mode != "emulator" and isinstance(self.link, SerialAskaLink):
-            port_lock = ExclusivePortLock(
-                self.settings.serial_port, lock_dir=self.settings.db_path.parent
-            )
-            port_lock.acquire()
-        logger.info(
-            "Запуск станционного узла АГЗС: режим=%s, порт=%s, адреса=%s, БД=%s, VPS=%s (sync=%s), "
-            "пуск 0x35=%s, стоп 0x36 при 07=%s, стоп 0x36 при 03→01=%s, сброс 07=%s через %.0f с, пауза 04=%s, кнопки=%s, кадры=%s",
-            self.settings.source_mode,
-            self.settings.serial_port,
-            self.settings.pump_addresses,
-            self.settings.db_path,
-            self.settings.vps_base_url,
-            self.settings.sync_enabled,
-            computer_sends_start,
-            self.settings.auto_stop_on_finish,
-            not self.settings.read_only,
-            self.settings.auto_reset_on_stop,
-            self.settings.auto_reset_delay_sec,
-            "выкл" if self.settings.auto_reset_stopped_delay_sec <= 0 else f"{self.settings.auto_reset_stopped_delay_sec:.0f} с",
-            self.settings.pump_buttons_mode,
-            "все" if self.settings.trace_frames else "смена",
-        )
-        self._start_sync_thread()
-        if self._can_control_buttons():
-            initial_update = read_update_state(self.settings)
-            if initial_update is None or not initial_update.in_progress:
-                self._restore_buttons_pending = True
-
         previous_handlers: dict[int, object] = {}
         is_main_thread = threading.current_thread() is threading.main_thread()
-        if is_main_thread:
-            def _handle_stop_signal(signum: int, _frame: object) -> None:
-                if not self._stop_requested:
-                    self.request_stop()
-                    active = self.tracker.active_addresses()
-                    if active:
-                        logger.info(
-                            "Получен сигнал остановки (%s): ожидаем завершения активного налива на колонках %s...",
-                            signum,
-                            active,
-                        )
-                    else:
-                        logger.info(
-                            "Получен сигнал остановки (%s): завершаем текущий цикл и синхронизируем outbox...",
-                            signum,
-                        )
-                    return
-                if signum == signal.SIGINT:
-                    raise KeyboardInterrupt
-
-            sig_candidates: list[int] = [signal.SIGINT]
-            sigterm = getattr(signal, "SIGTERM", None)
-            if isinstance(sigterm, int):
-                sig_candidates.append(sigterm)
-            for sig in sig_candidates:
-                try:
-                    previous_handlers[sig] = signal.getsignal(sig)
-                    signal.signal(sig, _handle_stop_signal)
-                except (ValueError, OSError):
-                    pass
-
-        cycle = 0
-        stop_deadline: float | None = None
         try:
+            if self.settings.source_mode != "emulator" and isinstance(self.link, SerialAskaLink):
+                port_lock = ExclusivePortLock(
+                    self.settings.serial_port, lock_dir=self.settings.db_path.parent
+                )
+                port_lock.acquire()
+            logger.info(
+                "Запуск станционного узла АГЗС: режим=%s, порт=%s, адреса=%s, БД=%s, VPS=%s (sync=%s), "
+                "пуск 0x35=%s, стоп 0x36 при 07=%s, стоп 0x36 при 03→01=%s, сброс 07=%s через %.0f с, пауза 04=%s, кнопки=%s, кадры=%s",
+                self.settings.source_mode,
+                self.settings.serial_port,
+                self.settings.pump_addresses,
+                self.settings.db_path,
+                self.settings.vps_base_url,
+                self.settings.sync_enabled,
+                computer_sends_start,
+                self.settings.auto_stop_on_finish,
+                not self.settings.read_only,
+                self.settings.auto_reset_on_stop,
+                self.settings.auto_reset_delay_sec,
+                "выкл" if self.settings.auto_reset_stopped_delay_sec <= 0 else f"{self.settings.auto_reset_stopped_delay_sec:.0f} с",
+                self.settings.pump_buttons_mode,
+                "все" if self.settings.trace_frames else "смена",
+            )
+            self._start_sync_thread()
+            if self._can_control_buttons():
+                initial_update = read_update_state(self.settings)
+                if initial_update is None or not initial_update.in_progress:
+                    self._restore_buttons_pending = True
+
+            if is_main_thread:
+                def _handle_stop_signal(signum: int, _frame: object) -> None:
+                    if not self._stop_requested:
+                        self.request_stop()
+                        active = self.tracker.active_addresses()
+                        if active:
+                            logger.info(
+                                "Получен сигнал остановки (%s): ожидаем завершения активного налива на колонках %s...",
+                                signum,
+                                active,
+                            )
+                        else:
+                            logger.info(
+                                "Получен сигнал остановки (%s): завершаем текущий цикл и синхронизируем outbox...",
+                                signum,
+                            )
+                        return
+                    if signum == signal.SIGINT:
+                        raise KeyboardInterrupt
+
+                sig_candidates: list[int] = [signal.SIGINT]
+                sigterm = getattr(signal, "SIGTERM", None)
+                if isinstance(sigterm, int):
+                    sig_candidates.append(sigterm)
+                for sig in sig_candidates:
+                    try:
+                        previous_handlers[sig] = signal.getsignal(sig)
+                        signal.signal(sig, _handle_stop_signal)
+                    except (ValueError, OSError):
+                        pass
+
+            cycle = 0
+            stop_deadline: float | None = None
             while max_cycles is None or cycle < max_cycles:
                 cycle += 1
-                closed = self.poll_cycle_once()
+                try:
+                    closed = self.poll_cycle_once()
+                except Exception as exc:
+                    logger.exception("Ошибка в цикле опроса #%d: %s", cycle, exc)
+                    closed = []
                 if closed and self.settings.sync_enabled:
                     self._sync_wake_event.set()
 

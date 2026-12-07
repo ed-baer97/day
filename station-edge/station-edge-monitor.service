@@ -10,7 +10,9 @@ User=station-edge
 Group=tty
 SupplementaryGroups=station-edge
 WorkingDirectory=/var/lib/station-edge
-EnvironmentFile=/opt/station-edge/.env
+# Киоск read-only на tty1 не получает AGZS_DEVICE_TOKEN/ключи подписи из /opt/station-edge/.env
+EnvironmentFile=-/opt/station-edge/monitor.env
+Environment=AGZS_DB_PATH=/var/lib/station-edge/station_edge.db
 Environment=TERM=linux
 Environment=PYTHONUNBUFFERED=1
 TTYPath=/dev/tty1

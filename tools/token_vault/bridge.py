@@ -246,6 +246,21 @@ def bridge_info_path(vault_dir: Path | None = None) -> Path:
     return base / "bridge.json"
 
 
+def _clean_bridge_text(raw: Any, *, max_len: int, default: str = "") -> str:
+    text = str(raw if raw is not None else "").strip()
+    cleaned = "".join(ch if (ch == "\n" or (ord(ch) >= 0x20 and ord(ch) != 0x7F)) else " " for ch in text)
+    if not cleaned:
+        return default
+    return cleaned[:max_len]
+
+
+def _clean_bridge_actor(raw: Any) -> str:
+    actor = _clean_bridge_text(raw, max_len=64, default="ai").replace("\n", " ").strip() or "ai"
+    if actor.lower() == "gui":
+        return "bridge:gui"
+    return actor
+
+
 class _VaultHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
@@ -262,7 +277,24 @@ class _VaultHTTPServer(ThreadingHTTPServer):
         self.approvals = approvals
         self.auth_token = auth_token
         self.on_data_changed = on_data_changed
+        self.request_semaphore = threading.BoundedSemaphore(16)
         super().__init__(server_address, _VaultRequestHandler)
+
+    def process_request_thread(self, request, client_address) -> None:  # noqa: ANN001
+        if not self.request_semaphore.acquire(blocking=False):
+            try:
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.request_semaphore.release()
 
 
 class _VaultRequestHandler(BaseHTTPRequestHandler):
@@ -285,6 +317,12 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             return
 
     def _check_auth(self) -> bool:
+        host_hdr = (self.headers.get("Host") or "").strip().lower()
+        if host_hdr:
+            host_only = host_hdr.partition(":")[0]
+            if host_only not in {"127.0.0.1", "localhost"}:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Недопустимый заголовок Host"})
+                return False
         auth = self.headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
             self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Требуется Bearer-токен моста"})
@@ -354,7 +392,7 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             category = qs.get("category", [None])[0]
             station = qs.get("station", [None])[0]
             query = qs.get("query", [None])[0]
-            actor = qs.get("actor", ["ai"])[0] or "ai"
+            actor = _clean_bridge_actor(qs.get("actor", ["ai"])[0])
             try:
                 items = self.server.store.list_secrets(
                     category=category, station=station, query=query
@@ -399,10 +437,72 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         else:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Неизвестный маршрут"})
 
+    def _send_locked(
+        self,
+        *,
+        actor: str,
+        action: str,
+        secret_name: str,
+        reason: str,
+        during_approval: bool = False,
+    ) -> None:
+        self.server.store.log_audit(
+            actor=actor,
+            action=action,
+            secret_name=secret_name,
+            reason=reason,
+            decision="locked",
+        )
+        self._notify_changed()
+        msg = (
+            "Хранилище было заблокировано во время подтверждения"
+            if during_approval
+            else "Хранилище заблокировано. Разблокируйте GUI."
+        )
+        self._send_json(HTTPStatus.LOCKED, {"error": msg})
+
+    def _check_approval_outcome(
+        self,
+        *,
+        actor: str,
+        action: str,
+        secret_name: str,
+        reason: str,
+        decision: str,
+        deny_message: str,
+    ) -> bool:
+        if not self.server.store.is_unlocked():
+            self._send_locked(
+                actor=actor,
+                action=action,
+                secret_name=secret_name,
+                reason=reason,
+                during_approval=True,
+            )
+            return False
+        if decision not in ("allow_once", "allow_session"):
+            self.server.store.log_audit(
+                actor=actor,
+                action=action,
+                secret_name=secret_name,
+                reason=reason,
+                decision=decision,
+            )
+            self._notify_changed()
+            status = HTTPStatus.GATEWAY_TIMEOUT if decision == "timeout" else HTTPStatus.FORBIDDEN
+            msg = (
+                "Истекло время ожидания подтверждения пользователя"
+                if decision == "timeout"
+                else deny_message
+            )
+            self._send_json(status, {"error": msg, "decision": decision})
+            return False
+        return True
+
     def _handle_get_secret(self, body: dict[str, Any]) -> None:
-        name = str(body.get("name", "")).strip()
-        reason = str(body.get("reason", "")).strip()
-        actor = str(body.get("actor", "ai")).strip() or "ai"
+        name = _clean_bridge_text(body.get("name", ""), max_len=128).replace("\n", "")
+        reason = _clean_bridge_text(body.get("reason", ""), max_len=500)
+        actor = _clean_bridge_actor(body.get("actor", "ai"))
         if not name:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Укажите name"})
             return
@@ -410,16 +510,12 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         try:
             meta = self.server.store.get_secret_meta(name)
         except VaultLockedError:
-            self.server.store.log_audit(
-                actor=actor, action="get", secret_name=name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(HTTPStatus.LOCKED, {"error": "Хранилище заблокировано. Разблокируйте GUI."})
+            self._send_locked(actor=actor, action="get", secret_name=name, reason=reason)
             return
         except VaultNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
             return
-        except VaultCryptoError as exc:
+        except (VaultCryptoError, UnicodeDecodeError) as exc:
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
         except ValueError as exc:
@@ -435,50 +531,27 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             description=meta.description,
             reason=reason or "Причина не указана",
         )
-        if not self.server.store.is_unlocked():
-            self.server.store.log_audit(
-                actor=actor, action="get", secret_name=meta.name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(
-                HTTPStatus.LOCKED,
-                {"error": "Хранилище было заблокировано во время подтверждения"},
-            )
-            return
-        if decision not in ("allow_once", "allow_session"):
-            self.server.store.log_audit(
-                actor=actor,
-                action="get",
-                secret_name=meta.name,
-                reason=reason,
-                decision=decision,
-            )
-            self._notify_changed()
-            status = HTTPStatus.GATEWAY_TIMEOUT if decision == "timeout" else HTTPStatus.FORBIDDEN
-            msg = (
-                "Истекло время ожидания подтверждения пользователя"
-                if decision == "timeout"
-                else "Пользователь отклонил запрос доступа к токену"
-            )
-            self._send_json(status, {"error": msg, "decision": decision})
+        if not self._check_approval_outcome(
+            actor=actor,
+            action="get",
+            secret_name=meta.name,
+            reason=reason,
+            decision=decision,
+            deny_message="Пользователь отклонил запрос доступа к токену",
+        ):
             return
 
         try:
             record = self.server.store.get_secret(meta.name)
         except VaultLockedError:
-            self.server.store.log_audit(
-                actor=actor, action="get", secret_name=meta.name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(
-                HTTPStatus.LOCKED,
-                {"error": "Хранилище было заблокировано во время подтверждения"},
+            self._send_locked(
+                actor=actor, action="get", secret_name=meta.name, reason=reason, during_approval=True
             )
             return
         except VaultNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
             return
-        except VaultCryptoError as exc:
+        except (VaultCryptoError, UnicodeDecodeError) as exc:
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
 
@@ -502,15 +575,19 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         )
 
     def _handle_set_secret(self, body: dict[str, Any]) -> None:
-        name = str(body.get("name", "")).strip()
+        name = _clean_bridge_text(body.get("name", ""), max_len=128).replace("\n", "")
         value = body.get("value")
-        category = str(body.get("category", "other")).strip() or "other"
-        station = str(body.get("station", "")).strip()
-        description = str(body.get("description", "")).strip()
+        category = _clean_bridge_text(body.get("category", "other"), max_len=64, default="other")
+        station = _clean_bridge_text(body.get("station", ""), max_len=128)
+        description = _clean_bridge_text(body.get("description", ""), max_len=500)
         tags_raw = body.get("tags", [])
-        tags = [str(t) for t in tags_raw] if isinstance(tags_raw, list) else []
-        reason = str(body.get("reason", "")).strip()
-        actor = str(body.get("actor", "ai")).strip() or "ai"
+        tags = (
+            [_clean_bridge_text(t, max_len=64) for t in tags_raw[:20]]
+            if isinstance(tags_raw, list)
+            else []
+        )
+        reason = _clean_bridge_text(body.get("reason", ""), max_len=500)
+        actor = _clean_bridge_actor(body.get("actor", "ai"))
 
         if not name or not isinstance(value, str) or not value:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Укажите непустые name и value"})
@@ -523,11 +600,7 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             return
 
         if not self.server.store.is_unlocked():
-            self.server.store.log_audit(
-                actor=actor, action="set", secret_name=cleaned_name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(HTTPStatus.LOCKED, {"error": "Хранилище заблокировано. Разблокируйте GUI."})
+            self._send_locked(actor=actor, action="set", secret_name=cleaned_name, reason=reason)
             return
 
         decision = self.server.approvals.request_approval(
@@ -540,28 +613,14 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             reason=reason or "Причина не указана",
             value_for_set=value,
         )
-        if not self.server.store.is_unlocked():
-            self.server.store.log_audit(
-                actor=actor, action="set", secret_name=cleaned_name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(
-                HTTPStatus.LOCKED,
-                {"error": "Хранилище было заблокировано во время подтверждения"},
-            )
-            return
-        if decision not in ("allow_once", "allow_session"):
-            self.server.store.log_audit(
-                actor=actor, action="set", secret_name=cleaned_name, reason=reason, decision=decision
-            )
-            self._notify_changed()
-            status = HTTPStatus.GATEWAY_TIMEOUT if decision == "timeout" else HTTPStatus.FORBIDDEN
-            msg = (
-                "Истекло время ожидания подтверждения пользователя"
-                if decision == "timeout"
-                else "Пользователь отклонил запись токена"
-            )
-            self._send_json(status, {"error": msg, "decision": decision})
+        if not self._check_approval_outcome(
+            actor=actor,
+            action="set",
+            secret_name=cleaned_name,
+            reason=reason,
+            decision=decision,
+            deny_message="Пользователь отклонил запись токена",
+        ):
             return
 
         try:
@@ -575,13 +634,12 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
                 updated_by=actor,
             )
         except VaultLockedError:
-            self.server.store.log_audit(
-                actor=actor, action="set", secret_name=cleaned_name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(
-                HTTPStatus.LOCKED,
-                {"error": "Хранилище было заблокировано во время подтверждения"},
+            self._send_locked(
+                actor=actor,
+                action="set",
+                secret_name=cleaned_name,
+                reason=reason,
+                during_approval=True,
             )
             return
         except ValueError as exc:
@@ -601,9 +659,9 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"secret": meta.to_dict(), "decision": decision})
 
     def _handle_delete_secret(self, body: dict[str, Any]) -> None:
-        name = str(body.get("name", "")).strip()
-        reason = str(body.get("reason", "")).strip()
-        actor = str(body.get("actor", "ai")).strip() or "ai"
+        name = _clean_bridge_text(body.get("name", ""), max_len=128).replace("\n", "")
+        reason = _clean_bridge_text(body.get("reason", ""), max_len=500)
+        actor = _clean_bridge_actor(body.get("actor", "ai"))
         if not name:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Укажите name"})
             return
@@ -611,16 +669,12 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         try:
             meta = self.server.store.get_secret_meta(name)
         except VaultLockedError:
-            self.server.store.log_audit(
-                actor=actor, action="delete", secret_name=name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(HTTPStatus.LOCKED, {"error": "Хранилище заблокировано. Разблокируйте GUI."})
+            self._send_locked(actor=actor, action="delete", secret_name=name, reason=reason)
             return
         except VaultNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
             return
-        except VaultCryptoError as exc:
+        except (VaultCryptoError, UnicodeDecodeError) as exc:
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
             return
         except ValueError as exc:
@@ -636,40 +690,25 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
             description=meta.description,
             reason=reason or "Причина не указана",
         )
-        if not self.server.store.is_unlocked():
-            self.server.store.log_audit(
-                actor=actor, action="delete", secret_name=meta.name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(
-                HTTPStatus.LOCKED,
-                {"error": "Хранилище было заблокировано во время подтверждения"},
-            )
-            return
-        if decision not in ("allow_once", "allow_session"):
-            self.server.store.log_audit(
-                actor=actor, action="delete", secret_name=meta.name, reason=reason, decision=decision
-            )
-            self._notify_changed()
-            status = HTTPStatus.GATEWAY_TIMEOUT if decision == "timeout" else HTTPStatus.FORBIDDEN
-            msg = (
-                "Истекло время ожидания подтверждения пользователя"
-                if decision == "timeout"
-                else "Пользователь отклонил удаление токена"
-            )
-            self._send_json(status, {"error": msg, "decision": decision})
+        if not self._check_approval_outcome(
+            actor=actor,
+            action="delete",
+            secret_name=meta.name,
+            reason=reason,
+            decision=decision,
+            deny_message="Пользователь отклонил удаление токена",
+        ):
             return
 
         try:
             deleted = self.server.store.delete_secret(meta.name)
         except VaultLockedError:
-            self.server.store.log_audit(
-                actor=actor, action="delete", secret_name=meta.name, reason=reason, decision="locked"
-            )
-            self._notify_changed()
-            self._send_json(
-                HTTPStatus.LOCKED,
-                {"error": "Хранилище было заблокировано во время подтверждения"},
+            self._send_locked(
+                actor=actor,
+                action="delete",
+                secret_name=meta.name,
+                reason=reason,
+                during_approval=True,
             )
             return
         except ValueError as exc:

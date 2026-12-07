@@ -178,9 +178,14 @@ class RagEngine:
             cur_dir = Path(dirpath)
             for fname in sorted(filenames):
                 abs_path = cur_dir / fname
+                if abs_path.is_symlink():
+                    continue
                 try:
+                    resolved = abs_path.resolve()
+                    if not resolved.is_relative_to(root):
+                        continue
                     rel_path = abs_path.relative_to(root).as_posix()
-                except ValueError:
+                except (OSError, ValueError):
                     continue
                 if not is_supported_file(rel_path):
                     continue

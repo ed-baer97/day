@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -114,12 +116,55 @@ def read_snapshot(
     return snapshot_from(info, status, peripherals)
 
 
+_MAX_SHELLY_RESPONSE_BYTES = 512 * 1024
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        raise urllib.error.HTTPError(req.full_url, code, "редиректы Shelly запрещены", headers, fp)
+
+
+def _assert_safe_resolved_host(host: str) -> None:
+    """Проверяет DNS-резолв хоста Shelly перед HTTP-запросом (защита от SSRF/DNS-rebinding)."""
+    hostname, sep, port_raw = host.rpartition(":")
+    if sep and port_raw.isdigit():
+        target_host = hostname
+        port = int(port_raw)
+    else:
+        target_host = host
+        port = 80
+    try:
+        infos = socket.getaddrinfo(target_host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ShellyError("нет связи с Shelly") from exc
+    if not infos:
+        raise ShellyError("нет связи с Shelly")
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError as exc:
+            raise ShellyError("недопустимый адрес Shelly") from exc
+        if (
+            ip_obj.is_loopback
+            or ip_obj.is_unspecified
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+        ):
+            raise ShellyError("недопустимый внутренний или служебный IP-адрес Shelly")
+
+
 class HttpShelly:
     def __init__(self, timeout: float = 4.0) -> None:
         self.timeout = timeout
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _NoRedirectHandler(),
+        )
 
     def call(self, host: str, method: str, params: dict | None = None) -> dict:
+        _assert_safe_resolved_host(host)
         body = json.dumps({"id": 1, "method": method, "params": params or {}}).encode()
         request = urllib.request.Request(
             f"http://{host}/rpc",
@@ -129,11 +174,16 @@ class HttpShelly:
         )
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
-                raw = response.read().decode()
+                raw_bytes = response.read(_MAX_SHELLY_RESPONSE_BYTES + 1)
+                if len(raw_bytes) > _MAX_SHELLY_RESPONSE_BYTES:
+                    raise ShellyError("слишком большой ответ Shelly")
+                raw = raw_bytes.decode()
         except urllib.error.HTTPError as error:
             if error.code == 401:
                 raise ShellyError("на Shelly включён пароль") from error
-            raw = error.read().decode(errors="replace")
+            if 300 <= error.code < 400:
+                raise ShellyError("редиректы Shelly запрещены") from error
+            raw = error.read(_MAX_SHELLY_RESPONSE_BYTES).decode(errors="replace")
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise ShellyError("нет связи с Shelly") from error
         try:

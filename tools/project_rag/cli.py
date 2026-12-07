@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
@@ -165,25 +166,29 @@ def _install_git_hooks(root_dir: Path) -> dict:
         return {"installed": [], "message": ".git directory not found"}
     hooks_dir.mkdir(parents=True, exist_ok=True)
     marker = "# lpg-project-rag auto-index"
-    py_bin = Path(sys.executable).as_posix()
+    py_bin_quoted = shlex.quote(Path(sys.executable).as_posix())
     launcher = (
-        "import os, subprocess, sys; "
+        "import os, pathlib, subprocess, sys; "
+        "root = pathlib.Path(sys.argv[1]); "
+        "cli = root / 'tools/project_rag/cli.py'; "
         "kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True); "
         "kw.update({'creationflags': subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} "
         "if os.name == 'nt' else {'start_new_session': True}); "
-        "subprocess.Popen([sys.executable, 'tools/project_rag/cli.py', 'index', '--skip-if-locked'], **kw)"
+        "cli.is_file() and subprocess.Popen([sys.executable, str(cli), 'index', '--skip-if-locked'], cwd=str(root), **kw)"
     )
-    snippet = (
-        f"\n{marker}\n"
-        f'PY_BIN="{py_bin}"\n'
+    body = (
+        f"PY_BIN={py_bin_quoted}\n"
         'if [ ! -x "$PY_BIN" ]; then PY_BIN="python"; fi\n'
-        f'"$PY_BIN" -c "{launcher}" >/dev/null 2>&1 || true\n'
+        'REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"\n'
+        f'"$PY_BIN" -c {shlex.quote(launcher)} "$REPO_ROOT" >/dev/null 2>&1 || true\n'
     )
+    snippet = f"\n{marker}\n{body}"
     installed = []
     for hook_name in ("post-commit", "post-merge", "post-checkout"):
         hook_snippet = snippet
         if hook_name == "post-checkout":
-            hook_snippet = f'\n{marker}\n[ "${{3:-1}}" = "0" ] && exit 0\n' + snippet.split(f"{marker}\n", 1)[1]
+            indented = "\n".join("  " + line for line in body.rstrip().splitlines())
+            hook_snippet = f'\n{marker}\nif [ "${{3:-1}}" != "0" ]; then\n{indented}\nfi\n'
         hook_path = hooks_dir / hook_name
         if hook_path.exists():
             existing = hook_path.read_text(encoding="utf-8", errors="replace")

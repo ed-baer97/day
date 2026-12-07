@@ -74,7 +74,15 @@ def test_rate_limit_blocks_brute_force():
 
 
 def test_ssrf_hosts_rejected():
-    for forbidden in ("localhost", "127.0.0.1", "169.254.169.254", "0.0.0.0", "db:5432"):
+    for forbidden in (
+        "localhost",
+        "127.0.0.1",
+        "0177.0.0.1",
+        "2130706433",
+        "169.254.169.254",
+        "0.0.0.0",
+        "db:5432",
+    ):
         with pytest.raises(ValidationError) as exc:
             normalize_host(forbidden)
         assert exc.value.status_code == 422
@@ -87,10 +95,38 @@ def test_validate_production_secrets_blocks_defaults_in_postgres():
     # В memory-режиме дефолтные значения допустимы для локального стенда и тестов.
     Settings(account_store="memory").validate_production_secrets()
 
+    with pytest.raises(RuntimeError, match="AUTH_DISABLED"):
+        Settings(
+            account_store="postgres",
+            auth_disabled=True,
+            admin_password="StrongPassword!2026",
+            auth_secret="strong-production-secret-123456",
+        ).validate_production_secrets()
+
+    with pytest.raises(RuntimeError, match="ALLOW_ANONYMOUS_INGEST"):
+        Settings(
+            account_store="postgres",
+            auth_disabled=False,
+            allow_anonymous_ingest=True,
+            admin_password="StrongPassword!2026",
+            auth_secret="strong-production-secret-123456",
+        ).validate_production_secrets()
+
+    with pytest.raises(RuntimeError, match="INGEST_TOKEN"):
+        Settings(
+            account_store="postgres",
+            auth_disabled=False,
+            allow_anonymous_ingest=False,
+            admin_password="StrongPassword!2026",
+            auth_secret="strong-production-secret-123456",
+            ingest_token="replace-with-token",
+        ).validate_production_secrets()
+
     with pytest.raises(RuntimeError, match="ADMIN_PASSWORD"):
         Settings(
             account_store="postgres",
             auth_disabled=False,
+            allow_anonymous_ingest=False,
             admin_password="lpg-admin",
             auth_secret="strong-production-secret-123456",
         ).validate_production_secrets()
@@ -99,6 +135,7 @@ def test_validate_production_secrets_blocks_defaults_in_postgres():
         Settings(
             account_store="postgres",
             auth_disabled=False,
+            allow_anonymous_ingest=False,
             admin_password="StrongPassword!2026",
             auth_secret="lpg-dev-secret-change-me",
         ).validate_production_secrets()
@@ -106,6 +143,7 @@ def test_validate_production_secrets_blocks_defaults_in_postgres():
     Settings(
         account_store="postgres",
         auth_disabled=False,
+        allow_anonymous_ingest=False,
         admin_password="StrongPassword!2026",
         auth_secret="strong-production-secret-123456",
     ).validate_production_secrets()

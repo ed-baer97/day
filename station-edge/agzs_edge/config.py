@@ -69,6 +69,8 @@ def validate_vps_url(url: str, *, allow_insecure_http: bool = False) -> str:
     host = (parsed.hostname or "").lower()
     if scheme not in {"https", "http"} or not host:
         raise ValueError(f"Некорректный URL VPS '{url}': ожидается https://<host>")
+    if parsed.username or parsed.password:
+        raise ValueError("URL VPS не должен содержать встроенные учётные данные (user:pass@)")
     if scheme == "http" and host not in _LOCAL_HTTP_HOSTS and not allow_insecure_http:
         raise ValueError(
             "Открытый http:// запрещён для передачи X-Device-Token: "

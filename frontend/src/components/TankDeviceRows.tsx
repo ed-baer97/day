@@ -60,6 +60,7 @@ export default function TankDeviceRows({
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [revealedTokens, setRevealedTokens] = useState<Record<string, boolean>>({});
   const [expandedToolsId, setExpandedToolsId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<
     | { kind: "delete"; row: Row }
@@ -81,6 +82,7 @@ export default function TankDeviceRows({
 
   useEffect(() => {
     let alive = true;
+    shellyFresh.current = {};
     setLoading(true);
     setError(null);
     api
@@ -755,7 +757,23 @@ export default function TankDeviceRows({
               <div className="tank-api">
                 <span>API датчика</span>
                 <code>{ingestUrl(row.path)}</code>
-                <code>X-Device-Token: {row.token}</code>
+                <code>
+                  X-Device-Token:{" "}
+                  {revealedTokens[row.id]
+                    ? row.token
+                    : row.token.length > 10
+                      ? `${row.token.slice(0, 6)}••••••${row.token.slice(-4)}`
+                      : "••••••••"}
+                </code>
+                <button
+                  type="button"
+                  className="btn secondary small"
+                  onClick={() =>
+                    setRevealedTokens((prev) => ({ ...prev, [row.id]: !prev[row.id] }))
+                  }
+                >
+                  {revealedTokens[row.id] ? "Скрыть" : "Показать"}
+                </button>
                 <button type="button" className="btn secondary small" onClick={() => copyApi(row)}>
                   {copied === row.id ? "Скопировано" : "Копировать"}
                 </button>

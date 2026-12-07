@@ -117,11 +117,13 @@ def collect_usb_info(
         if not report.serial_number and "A5069RR4" in lsusb:
             report.serial_number = "A5069RR4"
 
-    mods = _run(["bash", "-lc", "lsmod | grep -E 'ftdi_sio|usbserial' || true"])
-    if not mods.startswith("ERR:") and "ftdi_sio" in mods:
+    mods = _run(["lsmod"])
+    if not mods.startswith("ERR:") and any(
+        line.split(None, 1)[0] == "ftdi_sio" for line in mods.splitlines() if line.strip()
+    ):
         report.driver = "ftdi_sio+usbserial"
 
-    udev_target = port if Path(port).exists() or port.startswith("/dev/") else "/dev/ttyUSB0"
+    udev_target = port if port.startswith("/dev/") and Path(port).exists() else "/dev/ttyUSB0"
     udev = _run(["udevadm", "info", "-q", "property", "-n", udev_target])
     if not udev.startswith("ERR:"):
         for line in udev.splitlines():

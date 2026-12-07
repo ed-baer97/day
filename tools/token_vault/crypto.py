@@ -135,8 +135,13 @@ if sys.platform == "win32":
         blob = _DATA_BLOB(len(data), buf)
         return blob, buf
 
+    _DPAPI_DLLS: tuple[Any, Any] | None = None
+
     def _setup_dpapi() -> tuple[Any, Any]:
-        """Настраивает строгие ctypes-сигнатуры Win32 DPAPI для безопасной работы на x64."""
+        """Настраивает строгие ctypes-сигнатуры Win32 DPAPI один раз и кэширует WinDLL."""
+        nonlocal_cache = globals().get("_DPAPI_DLLS")
+        if nonlocal_cache is not None:
+            return nonlocal_cache
         crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         crypt32.CryptProtectData.argtypes = [
@@ -161,7 +166,9 @@ if sys.platform == "win32":
         crypt32.CryptUnprotectData.restype = wintypes.BOOL
         kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
         kernel32.LocalFree.restype = wintypes.HLOCAL
-        return crypt32, kernel32
+        pair = (crypt32, kernel32)
+        globals()["_DPAPI_DLLS"] = pair
+        return pair
 
 
 def dpapi_available() -> bool:

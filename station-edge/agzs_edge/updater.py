@@ -349,6 +349,9 @@ def report_edge_heartbeat(
     return res.ok
 
 
+_MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
+
+
 def download_release_artifact(
     artifact_url: str,
     dest_path: Path,
@@ -368,15 +371,24 @@ def download_release_artifact(
 
     origin = _url_origin(safe_url)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = dest_path.with_suffix(dest_path.suffix + ".part")
+    if dest_path.is_symlink():
+        raise ValueError(f"Целевой путь артефакта не может быть симлинком: {dest_path}")
+    fd, tmp_name = tempfile.mkstemp(prefix=".dl_", suffix=".part", dir=str(dest_path.parent))
+    tmp_path = Path(tmp_name)
     headers: dict[str, str] = {}
     if device_token:
         headers["X-Device-Token"] = device_token
     req = urllib.request.Request(url=safe_url, headers=headers, method="GET")
     opener = urllib.request.build_opener(_SameOriginRedirectHandler(origin))
+    total_written = 0
     try:
-        with opener.open(req, timeout=timeout_sec) as resp, tmp_path.open("wb") as fh:
+        with opener.open(req, timeout=timeout_sec) as resp, os.fdopen(fd, "wb") as fh:
             while chunk := resp.read(65_536):
+                total_written += len(chunk)
+                if total_written > _MAX_ARTIFACT_BYTES:
+                    raise ValueError(
+                        f"Размер артефакта превысил допустимый лимит ({_MAX_ARTIFACT_BYTES} байт)"
+                    )
                 fh.write(chunk)
         tmp_path.replace(dest_path)
     except Exception:
@@ -516,24 +528,51 @@ class EdgeUpdater:
     def _pointer_path(self) -> Path:
         return self.settings.releases_dir / _CURRENT_WHEEL_POINTER
 
+    def _pointer_sha_path(self) -> Path:
+        return self.settings.releases_dir / "current_wheel.sha256"
+
+    def _is_contained_wheel(self, candidate: Path) -> bool:
+        """Проверяет, что wheel-файл не симлинк и лежит строго внутри releases_dir."""
+        try:
+            if candidate.is_symlink() or not candidate.is_file():
+                return False
+            if candidate.suffix.lower() != ".whl":
+                return False
+            releases_root = self.settings.releases_dir.resolve()
+            resolved = candidate.resolve()
+            return resolved.is_relative_to(releases_root)
+        except OSError:
+            return False
+
     def _read_previous_wheel(self, *, fallback_path: str = "") -> Path | None:
         if fallback_path:
             fb = Path(fallback_path)
-            if fb.is_file():
+            if self._is_contained_wheel(fb):
                 return fb
         ptr = self._pointer_path()
-        if not ptr.is_file():
+        if not ptr.is_file() or ptr.is_symlink():
             return None
         raw = ptr.read_text(encoding="utf-8").strip()
         if not raw:
             return None
         candidate = Path(raw)
-        return candidate if candidate.is_file() else None
+        if not self._is_contained_wheel(candidate):
+            return None
+        sha_ptr = self._pointer_sha_path()
+        if sha_ptr.is_file() and not sha_ptr.is_symlink():
+            expected_sha = sha_ptr.read_text(encoding="utf-8").strip().lower()
+            if expected_sha and not verify_sha256(candidate, expected_sha):
+                logger.warning("SHA-256 предыдущего wheel %s не совпадает — откат отклонён", candidate)
+                return None
+        return candidate
 
     def _save_current_wheel(self, wheel_path: Path) -> None:
+        if not self._is_contained_wheel(wheel_path):
+            return
         ptr = self._pointer_path()
         ptr.parent.mkdir(parents=True, exist_ok=True)
         ptr.write_text(str(wheel_path), encoding="utf-8")
+        self._pointer_sha_path().write_text(compute_sha256(wheel_path), encoding="utf-8")
 
     def _write_restart_marker(self) -> None:
         if self.restart_marker_path is None:
@@ -701,9 +740,9 @@ class EdgeUpdater:
         return True, reason
 
     def _rollback(self, previous_wheel: Path | None, restart_cmd: str, error_msg: str) -> UpdateResult:
-        if previous_wheel is None:
+        if previous_wheel is None or not self._is_contained_wheel(previous_wheel):
             return self._fail_update(
-                f"Обновление не удалось (предыдущий .whl для отката отсутствует): {error_msg}",
+                f"Обновление не удалось (предыдущий .whl для отката отсутствует или вне releases_dir): {error_msg}",
                 clear_interrupted=True,
             )
 
@@ -831,7 +870,8 @@ class EdgeUpdater:
             interrupted_count=next_interrupted,
         )
 
-        local_pkg = Path(prev_state.artifact_path) if prev_state.artifact_path else None
+        raw_local_pkg = Path(prev_state.artifact_path) if prev_state.artifact_path else None
+        local_pkg = raw_local_pkg if (raw_local_pkg is not None and self._is_contained_wheel(raw_local_pkg)) else None
         prev_wheel = self._read_previous_wheel(fallback_path=prev_state.previous_wheel)
 
         if local_pkg is not None and prev_state.sha256 and verify_sha256(local_pkg, prev_state.sha256):

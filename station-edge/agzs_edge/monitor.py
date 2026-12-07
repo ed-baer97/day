@@ -313,15 +313,21 @@ def _border(widths: list[int], left: str, mid: str, right: str) -> str:
     return left + mid.join("─" * (w + 2) for w in widths) + right
 
 
+def _sanitize_tty_text(value: str) -> str:
+    """Удаляет ANSI/управляющие символы перед выводом на tty1 (защита от escape-инъекций)."""
+    return "".join(ch for ch in value if ch == " " or (ord(ch) >= 0x20 and ord(ch) != 0x7F))
+
+
 def render_shift_dashboard(snapshot: ShiftDashboardSnapshot, *, kiosk: bool = False) -> str:
     """Форматирует табло статистики колонок и журнала наливов (ширина 80 символов)."""
-    cur = snapshot.currency_symbol
+    cur = _sanitize_tty_text(snapshot.currency_symbol)
+    station_code = _sanitize_tty_text(snapshot.station_code or "—")
     shift_start = snapshot.shift.start.strftime("%d.%m %H:%M")
     shift_end = snapshot.shift.end.strftime("%d.%m %H:%M")
     now_str = snapshot.generated_at.strftime("%d.%m.%Y %H:%M:%S")
 
     lines: list[str] = [
-        f" АГЗС {snapshot.station_code or '—'} — МОНИТОР КОЛОНОК".ljust(58) + now_str.rjust(22),
+        f" АГЗС {station_code} — МОНИТОР КОЛОНОК".ljust(58) + now_str.rjust(22),
         f" {snapshot.shift.label}: {shift_start} – {shift_end} | "
         f"VPS: отпр. {snapshot.outbox_sent}, очер. {snapshot.outbox_pending}",
         "",
@@ -337,7 +343,9 @@ def render_shift_dashboard(snapshot: ShiftDashboardSnapshot, *, kiosk: bool = Fa
 
     if snapshot.update_state is not None and snapshot.update_state.in_progress:
         st = snapshot.update_state
-        ver_line = f"Версия: {st.current_version or '—'} -> {st.target_version or '—'} | Фаза: {st.phase or '—'} | Кольцо: {st.channel or '—'}"
+        ver_line = _sanitize_tty_text(
+            f"Версия: {st.current_version or '—'} -> {st.target_version or '—'} | Фаза: {st.phase or '—'} | Кольцо: {st.channel or '—'}"
+        )
         lines.extend(
             [
                 "╔" + "═" * 78 + "╗",
@@ -510,8 +518,14 @@ def run_monitor_loop(
     sys.stdout.flush()
     try:
         while True:
-            snapshot = build_shift_snapshot(db, settings, recent_limit=recent_limit)
-            frame = render_shift_dashboard(snapshot, kiosk=effective_kiosk)
+            try:
+                snapshot = build_shift_snapshot(db, settings, recent_limit=recent_limit)
+                frame = render_shift_dashboard(snapshot, kiosk=effective_kiosk)
+            except Exception as exc:
+                sys.stderr.write(f"[monitor] временная ошибка чтения БД: {exc}\n")
+                sys.stderr.flush()
+                time.sleep(interval)
+                continue
             sys.stdout.write("\033[H\033[J" + frame + "\n")
             sys.stdout.flush()
             time.sleep(interval)

@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 export type ToastKind = "ok" | "err";
 type ToastItem = { id: number; kind: ToastKind; text: string };
@@ -13,11 +22,24 @@ const ToastContext = createContext<ToastApi | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const timersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const timerId of timers) window.clearTimeout(timerId);
+      timers.clear();
+    };
+  }, []);
 
   const push = useCallback((kind: ToastKind, text: string, ms = 4200) => {
     const id = Date.now() + Math.random();
     setItems((prev) => [...prev.slice(-4), { id, kind, text }]);
-    window.setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), ms);
+    const timerId = window.setTimeout(() => {
+      timersRef.current.delete(timerId);
+      setItems((prev) => prev.filter((t) => t.id !== id));
+    }, ms);
+    timersRef.current.add(timerId);
   }, []);
 
   const api = useMemo<ToastApi>(

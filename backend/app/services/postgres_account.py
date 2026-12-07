@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import logging
 import secrets
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -19,27 +18,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import get_settings
-from app.database import SessionLocal
 from app.domain.balance import (
     as_utc,
-    calculate_remainder,
-    classify_discrepancy,
-    classify_sensor_watch,
     infer_receipt_liters,
     sensor_band_liters,
 )
 from app.domain.calibration import LevelCalibration
-from app.domain.policy import SENSOR_POLL_SECONDS as DEFAULT_SENSOR_POLL_SECONDS
 from app.domain.entities import (
-    ShiftColumnSummary,
-    ShiftTankSnapshot,
     StationCard,
-    StationOwner,
-    StationShift,
     TankDevice,
     TruckCard,
 )
-from app.domain.errors import ConflictError, NotFoundError, ValidationError
+from app.domain.errors import ConflictError, NotFoundError
+from app.domain.policy import SENSOR_POLL_SECONDS as DEFAULT_SENSOR_POLL_SECONDS
 from app.domain.tank_book import (
     apply_calibration_update,
     apply_dispense_volume,
@@ -50,13 +41,9 @@ from app.domain.tank_book import (
     recompute_tank_book,
     take_sensor_alert,
 )
-from app.models.balance import BalanceSnapshot
-from app.models.batch import Batch, BatchStatus, BatchTrailEvent, TrailNodeType
 from app.models.dispenser import DispenseRecord, ReceiptRecord
-from app.models.edge import EdgeNodeStatusRecord, EdgeReleaseRecord, EdgeRingStationRecord
 from app.models.event import DiscrepancyEvent
-from app.models.shift import StationShiftRecord
-from app.models.station import LevelReading, LevelSource, Station, StationUser, Tank
+from app.models.station import LevelReading, LevelSource, Station, Tank
 from app.models.truck import Truck
 from app.schemas.ingest import (
     CalibrationIn,
@@ -72,47 +59,61 @@ from app.schemas.station import DispenseReadingOut, LevelBucketOut, StationLevel
 from app.services.account_helpers import (
     ack_to_schema,
     batch_counts,
-    batch_status_node_value,
-    batch_status_title,
     build_dispense_out,
     build_tank_out,
     clean_optional_text,
-    clean_owner_username,
     dispense_event_key,
-    dump_shift_columns,
-    dump_shift_tanks,
-    extract_book_fields,
     level_event_key,
-    load_shift_columns,
-    load_shift_tanks,
-    parse_iso_utc,
     receipt_event_key,
     require_calibration_points,
     require_columns_count,
     require_columns_mode,
     require_non_empty,
-    require_owner_password,
     require_station_and_tank,
     require_truck_status,
-    require_user_password,
     state_to_schema,
 )
-from app.services.passwords import hash_password, verify_password
-from app.services.trail import make_trail_event_payload
-
-logger = logging.getLogger(__name__)
-
-
-def session() -> Session:
-    return SessionLocal()
-
-
-def _commit_or_conflict(db: Session, detail: str) -> None:
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise ConflictError(detail) from exc
+from app.services.pg.balance import (  # noqa: F401
+    get_discrepancy_event,
+    list_balance_snapshots,
+    list_discrepancy_events,
+    record_reconcile,
+    resolve_discrepancy_event,
+)
+from app.services.pg.batches import (  # noqa: F401
+    add_batch_event,
+    create_batch,
+    get_batch_by_code,
+    get_batch_by_id,
+    import_batches_snapshot,
+    list_batches,
+    update_batch_status,
+)
+from app.services.pg.common import commit_or_conflict as _commit_or_conflict, session
+from app.services.pg.shifts import (  # noqa: F401
+    close_shift,
+    get_open_shift,
+    get_shift,
+    list_shifts,
+    open_shift,
+)
+from app.services.pg.snapshot import import_memory_snapshot  # noqa: F401
+from app.services.pg.users import (  # noqa: F401
+    authenticate_station_user,
+    create_owner_account,
+    create_station_cashier,
+    create_station_user,
+    delete_owner_account,
+    delete_station_cashier,
+    detach_station_user,
+    has_owner,
+    list_all_owners,
+    list_cashiers_for_stations,
+    list_station_cashiers,
+    list_station_users,
+    update_owner_account,
+    update_station_cashier,
+)
 
 
 def _lock_tanks_in_order(db: Session, tank_ids: list[UUID | None]) -> None:
@@ -597,6 +598,8 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
         raise NotFoundError("резервуар не найден")
     existing = db.scalar(select(LevelReading).where(LevelReading.source_event_id == key))
     if existing is not None:
+        if existing.tank_id != row.id or existing.station_id != row.station_id:
+            raise ConflictError("идентификатор события уровня уже занят другим резервуаром")
         return ack_to_schema(build_ingest_ack(row, message="duplicate", duplicate=True, entity_id=existing.id))
 
     calibration = _calibration(row)
@@ -657,6 +660,8 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
         duplicate = db.scalar(select(LevelReading).where(LevelReading.source_event_id == key))
         if duplicate is None:
             raise
+        if duplicate.tank_id != row.id or duplicate.station_id != row.station_id:
+            raise ConflictError("идентификатор события уровня уже занят другим резервуаром") from None
         db.refresh(row)
         return ack_to_schema(
             build_ingest_ack(
@@ -675,6 +680,8 @@ def _accept_level(db: Session, body: LevelIngest) -> IngestAck:
 def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
     key = dispense_event_key(body.dispenser_id, body.started_at, body.external_txn_id)
     existing = db.scalar(select(DispenseRecord).where(DispenseRecord.external_txn_id == key))
+    if existing is not None and existing.station_id != body.station_id:
+        raise ConflictError("идентификатор транзакции уже занят другой заправкой")
     if body.tank_id is None:
         if existing is not None:
             return IngestAck(accepted=True, message="duplicate", duplicate=True, entity_id=existing.id)
@@ -698,6 +705,8 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
             select(DispenseRecord).where(DispenseRecord.external_txn_id == key),
         )
         if duplicate is not None:
+            if duplicate.station_id != body.station_id:
+                raise ConflictError("идентификатор транзакции уже занят другой заправкой")
             return IngestAck(
                 accepted=True,
                 message="duplicate",
@@ -710,6 +719,8 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
     if row is None or row.station_id != body.station_id:
         raise NotFoundError("резервуар не найден")
     if existing is not None:
+        if existing.tank_id is not None and existing.tank_id != row.id:
+            raise ConflictError("идентификатор транзакции уже занят другим резервуаром")
         return ack_to_schema(build_ingest_ack(row, message="duplicate", duplicate=True, entity_id=existing.id))
 
     entity_id = uuid4()
@@ -822,6 +833,8 @@ def accept_receipt(body: ReceiptIngest) -> IngestAck:
             raise NotFoundError("резервуар не найден")
         existing = db.scalar(select(ReceiptRecord).where(ReceiptRecord.source_event_id == key))
         if existing is not None:
+            if existing.tank_id != row.id or existing.station_id != row.station_id:
+                raise ConflictError("идентификатор приёмки уже занят другим резервуаром")
             return ack_to_schema(build_ingest_ack(row, message="duplicate", duplicate=True, entity_id=existing.id))
 
         apply_receipt_volume(row, body.volume_liters, at=body.recorded_at)
@@ -843,6 +856,8 @@ def accept_receipt(body: ReceiptIngest) -> IngestAck:
             dup = db.scalar(select(ReceiptRecord).where(ReceiptRecord.source_event_id == key))
             if dup is None:
                 raise
+            if dup.tank_id != tank_id or dup.station_id != station_id:
+                raise ConflictError("идентификатор приёмки уже занят другим резервуаром") from None
             row = db.get(Tank, tank_id)
             if row is None:
                 raise NotFoundError("резервуар не найден")
@@ -1052,1254 +1067,3 @@ def list_receipt_volume(station_id: UUID, *, since: datetime, until: datetime) -
             )
         )
     return round(float(total or 0.0), 3)
-
-
-def _to_station_owner(rows: list[StationUser]) -> StationOwner:
-    first = rows[0]
-    kind = getattr(first, "kind", None) or "owner"
-    return StationOwner(
-        id=first.id,
-        station_id=first.station_id,
-        username=first.username,
-        password_hash=first.password_hash,
-        kind=kind,
-        station_ids=[row.station_id for row in rows],
-    )
-
-
-def list_station_users(station_id: UUID) -> list[StationOwner]:
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        rows = list(
-            db.scalars(
-                select(StationUser).where(
-                    StationUser.station_id == station_id,
-                    StationUser.kind == "owner",
-                )
-            ).all()
-        )
-        return [_to_station_owner([row]) for row in rows]
-
-
-def create_station_user(station_id: UUID, username: str, password: str) -> StationOwner:
-    cleaned = clean_owner_username(
-        username,
-        get_settings().admin_username,
-        empty_detail="укажите логин владельца",
-    )
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        existing = list(db.scalars(select(StationUser).where(StationUser.username == cleaned)).all())
-        if existing:
-            if existing[0].kind != "owner":
-                raise ConflictError("логин уже занят кассиром")
-            already = next((row for row in existing if row.station_id == station_id), None)
-            if already is None:
-                row = StationUser(
-                    id=uuid4(),
-                    station_id=station_id,
-                    username=cleaned,
-                    password_hash=existing[0].password_hash,
-                    kind="owner",
-                )
-                db.add(row)
-                _commit_or_conflict(db, "пользователь с таким логином уже существует")
-                db.refresh(row)
-                existing.append(row)
-            return _to_station_owner(existing)
-        require_owner_password(password)
-        row = StationUser(
-            id=uuid4(),
-            station_id=station_id,
-            username=cleaned,
-            password_hash=hash_password(password),
-            kind="owner",
-        )
-        db.add(row)
-        _commit_or_conflict(db, "пользователь с таким логином уже существует")
-        db.refresh(row)
-        return _to_station_owner([row])
-
-
-def authenticate_station_user(username: str, password: str) -> StationOwner | None:
-    cleaned = username.strip().lower()
-    if not cleaned:
-        return None
-    with session() as db:
-        rows = list(
-            db.scalars(
-                select(StationUser)
-                .where(StationUser.username == cleaned)
-                .order_by(StationUser.created_at)
-            ).all()
-        )
-        if not rows:
-            return None
-        if not verify_password(password, rows[0].password_hash):
-            return None
-        return _to_station_owner(rows)
-
-
-def has_owner(username: str) -> bool:
-    cleaned = username.strip().lower()
-    if not cleaned:
-        return False
-    with session() as db:
-        row = db.scalar(
-            select(StationUser).where(
-                StationUser.username == cleaned,
-                StationUser.kind == "owner",
-            )
-        )
-        return row is not None
-
-
-def list_all_owners() -> list[StationOwner]:
-    with session() as db:
-        rows = list(
-            db.scalars(
-                select(StationUser)
-                .where(StationUser.kind == "owner")
-                .order_by(StationUser.username, StationUser.created_at)
-            ).all()
-        )
-        grouped: dict[str, list[StationUser]] = {}
-        for row in rows:
-            grouped.setdefault(row.username, []).append(row)
-        return [_to_station_owner(grouped[name]) for name in sorted(grouped.keys())]
-
-
-def create_owner_account(username: str, password: str, station_ids: list[UUID]) -> StationOwner:
-    cleaned = clean_owner_username(
-        username,
-        get_settings().admin_username,
-        empty_detail="укажите логин владельца",
-    )
-    require_owner_password(password)
-    unique_ids = list(dict.fromkeys(station_ids))
-    if not unique_ids:
-        raise ValidationError("укажите хотя бы одну АГЗС")
-    with session() as db:
-        existing_user = db.scalar(select(StationUser).where(StationUser.username == cleaned))
-        if existing_user is not None:
-            if existing_user.kind != "owner":
-                raise ConflictError("логин уже занят кассиром")
-            raise ConflictError("владелец с таким логином уже существует")
-        for sid in unique_ids:
-            if db.get(Station, sid) is None:
-                raise NotFoundError("Station not found")
-        pwd_hash = hash_password(password)
-        created_rows: list[StationUser] = []
-        for sid in unique_ids:
-            row = StationUser(
-                id=uuid4(),
-                station_id=sid,
-                username=cleaned,
-                password_hash=pwd_hash,
-                kind="owner",
-            )
-            db.add(row)
-            created_rows.append(row)
-        _commit_or_conflict(db, "владелец с таким логином уже существует")
-        for row in created_rows:
-            db.refresh(row)
-        return _to_station_owner(created_rows)
-
-
-def update_owner_account(
-    username: str,
-    *,
-    station_ids: list[UUID] | None = None,
-    password: str | None = None,
-) -> StationOwner:
-    cleaned = username.strip().lower()
-    if not cleaned:
-        raise NotFoundError("владелец не найден")
-    with session() as db:
-        rows = list(
-            db.scalars(
-                select(StationUser)
-                .where(StationUser.username == cleaned, StationUser.kind == "owner")
-                .order_by(StationUser.created_at)
-            ).all()
-        )
-        if not rows:
-            raise NotFoundError("владелец не найден")
-        pwd_hash = rows[0].password_hash
-        if password is not None:
-            require_owner_password(password)
-            pwd_hash = hash_password(password)
-            for row in rows:
-                row.password_hash = pwd_hash
-        if station_ids is not None:
-            unique_ids = list(dict.fromkeys(station_ids))
-            if not unique_ids:
-                raise ValidationError("оставьте хотя бы одну АГЗС или удалите владельца")
-            for sid in unique_ids:
-                if db.get(Station, sid) is None:
-                    raise NotFoundError("Station not found")
-            target_set = set(unique_ids)
-            existing_by_sid = {row.station_id: row for row in rows}
-            for sid, row in existing_by_sid.items():
-                if sid not in target_set:
-                    db.delete(row)
-            kept = [row for row in rows if row.station_id in target_set]
-            for sid in unique_ids:
-                if sid not in existing_by_sid:
-                    new_row = StationUser(
-                        id=uuid4(),
-                        station_id=sid,
-                        username=cleaned,
-                        password_hash=pwd_hash,
-                        kind="owner",
-                    )
-                    db.add(new_row)
-                    kept.append(new_row)
-            rows = kept
-        db.commit()
-        for row in rows:
-            db.refresh(row)
-        return _to_station_owner(rows)
-
-
-def detach_station_user(station_id: UUID, username: str) -> None:
-    cleaned = username.strip().lower()
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        row = db.scalar(
-            select(StationUser).where(
-                StationUser.station_id == station_id,
-                StationUser.username == cleaned,
-                StationUser.kind == "owner",
-            )
-        )
-        if row is None:
-            raise NotFoundError("владелец не привязан к этой АГЗС")
-        db.delete(row)
-        db.commit()
-
-
-def delete_owner_account(username: str) -> None:
-    cleaned = username.strip().lower()
-    with session() as db:
-        rows = list(
-            db.scalars(
-                select(StationUser).where(
-                    StationUser.username == cleaned,
-                    StationUser.kind == "owner",
-                )
-            ).all()
-        )
-        if not rows:
-            raise NotFoundError("владелец не найден")
-        for row in rows:
-            db.delete(row)
-        db.commit()
-
-
-def list_station_cashiers(station_id: UUID) -> list[StationOwner]:
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        rows = list(
-            db.scalars(
-                select(StationUser)
-                .where(
-                    StationUser.station_id == station_id,
-                    StationUser.kind == "cashier",
-                )
-                .order_by(StationUser.username)
-            ).all()
-        )
-        return [_to_station_owner([row]) for row in rows]
-
-
-def list_cashiers_for_stations(station_ids: list[UUID] | None = None) -> list[StationOwner]:
-    with session() as db:
-        stmt = select(StationUser).where(StationUser.kind == "cashier")
-        if station_ids is not None:
-            if not station_ids:
-                return []
-            stmt = stmt.where(StationUser.station_id.in_(station_ids))
-        rows = list(db.scalars(stmt.order_by(StationUser.username)).all())
-        return [_to_station_owner([row]) for row in rows]
-
-
-def create_station_cashier(station_id: UUID, username: str, password: str) -> StationOwner:
-    cleaned = clean_owner_username(
-        username,
-        get_settings().admin_username,
-        empty_detail="укажите логин кассира",
-    )
-    require_user_password(password, "кассира")
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        if db.scalar(select(StationUser).where(StationUser.username == cleaned)) is not None:
-            raise ConflictError("пользователь с таким логином уже существует")
-        row = StationUser(
-            id=uuid4(),
-            station_id=station_id,
-            username=cleaned,
-            password_hash=hash_password(password),
-            kind="cashier",
-        )
-        db.add(row)
-        _commit_or_conflict(db, "пользователь с таким логином уже существует")
-        db.refresh(row)
-        return _to_station_owner([row])
-
-
-def update_station_cashier(
-    station_id: UUID,
-    username: str,
-    *,
-    password: str | None = None,
-    new_station_id: UUID | None = None,
-) -> StationOwner:
-    cleaned = username.strip().lower()
-    if not cleaned:
-        raise NotFoundError("кассир не найден")
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        row = db.scalar(
-            select(StationUser).where(
-                StationUser.station_id == station_id,
-                StationUser.username == cleaned,
-                StationUser.kind == "cashier",
-            )
-        )
-        if row is None:
-            raise NotFoundError("кассир не найден")
-        if password is not None:
-            require_user_password(password, "кассира")
-            row.password_hash = hash_password(password)
-        if new_station_id is not None:
-            if db.get(Station, new_station_id) is None:
-                raise NotFoundError("Station not found")
-            row.station_id = new_station_id
-        _commit_or_conflict(db, "пользователь с таким логином уже существует")
-        db.refresh(row)
-        return _to_station_owner([row])
-
-
-def delete_station_cashier(station_id: UUID, username: str) -> None:
-    cleaned = username.strip().lower()
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        row = db.scalar(
-            select(StationUser).where(
-                StationUser.station_id == station_id,
-                StationUser.username == cleaned,
-                StationUser.kind == "cashier",
-            )
-        )
-        if row is None:
-            raise NotFoundError("кассир не найден")
-        db.delete(row)
-        db.commit()
-
-
-def _to_station_shift(row: StationShiftRecord) -> StationShift:
-    return StationShift(
-        id=row.id,
-        station_id=row.station_id,
-        status=row.status,
-        opened_by=row.opened_by,
-        opened_at=row.opened_at,
-        closed_by=row.closed_by,
-        closed_at=row.closed_at,
-        opening_tank_liters=row.opening_tank_liters,
-        closing_tank_liters=row.closing_tank_liters,
-        opening_tanks=load_shift_tanks(row.opening_tanks_json),
-        closing_tanks=load_shift_tanks(row.closing_tanks_json),
-        receipts_liters=float(row.receipts_liters or 0.0),
-        dispensed_liters=float(row.dispensed_liters or 0.0),
-        dispense_count=int(row.dispense_count or 0),
-        total_amount_kzt=row.total_amount_kzt,
-        columns=load_shift_columns(row.columns_summary_json),
-        tank_delta_liters=row.tank_delta_liters,
-        discrepancy_liters=row.discrepancy_liters,
-        note=row.note,
-    )
-
-
-def list_shifts(station_id: UUID, *, limit: int = 50) -> list[StationShift]:
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        rows = list(
-            db.scalars(
-                select(StationShiftRecord)
-                .where(StationShiftRecord.station_id == station_id)
-                .order_by(StationShiftRecord.opened_at.desc())
-                .limit(max(1, limit))
-            ).all()
-        )
-        return [_to_station_shift(row) for row in rows]
-
-
-def get_shift(station_id: UUID, shift_id: UUID) -> StationShift:
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        row = db.scalar(
-            select(StationShiftRecord).where(
-                StationShiftRecord.id == shift_id,
-                StationShiftRecord.station_id == station_id,
-            )
-        )
-        if row is None:
-            raise NotFoundError("смена не найдена")
-        return _to_station_shift(row)
-
-
-def get_open_shift(station_id: UUID) -> StationShift | None:
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        row = db.scalar(
-            select(StationShiftRecord)
-            .where(
-                StationShiftRecord.station_id == station_id,
-                StationShiftRecord.status == "open",
-            )
-            .order_by(StationShiftRecord.opened_at.desc())
-        )
-        return None if row is None else _to_station_shift(row)
-
-
-def open_shift(
-    station_id: UUID,
-    *,
-    opened_by: str,
-    opened_at: datetime,
-    opening_tank_liters: float | None,
-    opening_tanks: list[ShiftTankSnapshot],
-    note: str | None = None,
-) -> StationShift:
-    cleaned_note = clean_optional_text(note)
-    with session() as db:
-        if db.scalar(select(Station).where(Station.id == station_id).with_for_update()) is None:
-            raise NotFoundError("Station not found")
-        existing = db.scalar(
-            select(StationShiftRecord).where(
-                StationShiftRecord.station_id == station_id,
-                StationShiftRecord.status == "open",
-            )
-        )
-        if existing is not None:
-            raise ConflictError("на этой АГЗС уже открыта смена")
-        row = StationShiftRecord(
-            id=uuid4(),
-            station_id=station_id,
-            status="open",
-            opened_by=opened_by,
-            opened_at=opened_at,
-            opening_tank_liters=opening_tank_liters,
-            opening_tanks_json=dump_shift_tanks(opening_tanks),
-            note=cleaned_note,
-        )
-        db.add(row)
-        db.commit()
-        db.refresh(row)
-        return _to_station_shift(row)
-
-
-def close_shift(
-    station_id: UUID,
-    shift_id: UUID,
-    *,
-    closed_by: str,
-    closed_at: datetime,
-    closing_tank_liters: float | None,
-    closing_tanks: list[ShiftTankSnapshot],
-    receipts_liters: float,
-    dispensed_liters: float,
-    dispense_count: int,
-    total_amount_kzt: float | None,
-    columns: list[ShiftColumnSummary],
-    tank_delta_liters: float | None,
-    discrepancy_liters: float | None,
-    note: str | None = None,
-) -> StationShift:
-    cleaned_note = clean_optional_text(note)
-    with session() as db:
-        if db.get(Station, station_id) is None:
-            raise NotFoundError("Station not found")
-        row = db.scalar(
-            select(StationShiftRecord)
-            .where(
-                StationShiftRecord.id == shift_id,
-                StationShiftRecord.station_id == station_id,
-            )
-            .with_for_update()
-        )
-        if row is None:
-            raise NotFoundError("смена не найдена")
-        if row.status != "open":
-            raise ConflictError("смена уже закрыта")
-        row.status = "closed"
-        row.closed_by = closed_by
-        row.closed_at = closed_at
-        row.closing_tank_liters = closing_tank_liters
-        row.closing_tanks_json = dump_shift_tanks(closing_tanks)
-        row.receipts_liters = receipts_liters
-        row.dispensed_liters = dispensed_liters
-        row.dispense_count = dispense_count
-        row.total_amount_kzt = total_amount_kzt
-        row.columns_summary_json = dump_shift_columns(columns)
-        row.tank_delta_liters = tank_delta_liters
-        row.discrepancy_liters = discrepancy_liters
-        if cleaned_note is not None:
-            row.note = cleaned_note
-        db.commit()
-        db.refresh(row)
-        return _to_station_shift(row)
-
-
-def _enum_str(value: object) -> str:
-    return value.value if hasattr(value, "value") else str(value)
-
-
-def _batch_public(row: Batch) -> dict:
-    return {
-        "id": row.id,
-        "trail_code": row.trail_code,
-        "supplier_id": row.supplier_id,
-        "factory_id": row.factory_id,
-        "product_grade": row.product_grade,
-        "density_kg_per_liter": row.density_kg_per_liter,
-        "volume_liters": row.volume_liters,
-        "mass_kg": row.mass_kg,
-        "status": _enum_str(row.status),
-        "formed_at": row.formed_at,
-        "notes": row.notes,
-        "created_at": row.created_at,
-    }
-
-
-def _batch_event_dict(ev: BatchTrailEvent) -> dict:
-    return {
-        "id": ev.id,
-        "node_type": _enum_str(ev.node_type),
-        "occurred_at": ev.occurred_at,
-        "title": ev.title,
-        "description": ev.description,
-        "ref_entity_type": ev.ref_entity_type,
-        "ref_entity_id": ev.ref_entity_id,
-        "volume_liters": ev.volume_liters,
-        "lat": ev.lat,
-        "lon": ev.lon,
-    }
-
-
-def _batch_with_events(row: Batch) -> dict:
-    ordered = sorted(
-        row.trail_events,
-        key=lambda ev: (ev.occurred_at, ev.created_at or ev.occurred_at, str(ev.id)),
-    )
-    return {
-        **_batch_public(row),
-        "events": [_batch_event_dict(ev) for ev in ordered],
-    }
-
-
-def _new_trail_event_row(
-    batch_id: UUID,
-    node_type: TrailNodeType,
-    payload: dict,
-    created_at: datetime,
-) -> BatchTrailEvent:
-    return BatchTrailEvent(
-        id=uuid4(),
-        batch_id=batch_id,
-        node_type=node_type,
-        occurred_at=payload["occurred_at"],
-        title=payload["title"],
-        description=payload["description"],
-        ref_entity_type=payload["ref_entity_type"],
-        ref_entity_id=payload["ref_entity_id"],
-        volume_liters=payload["volume_liters"],
-        lat=payload["lat"],
-        lon=payload["lon"],
-        created_at=created_at,
-    )
-
-
-def list_batches() -> list[dict]:
-    with session() as db:
-        rows = db.scalars(select(Batch).order_by(Batch.created_at.desc())).all()
-        return [_batch_public(row) for row in rows]
-
-
-def create_batch(
-    *,
-    trail_code: str,
-    supplier_id: UUID | None,
-    factory_id: UUID | None,
-    product_grade: str | None,
-    density_kg_per_liter: float | None,
-    volume_liters: float,
-    mass_kg: float | None,
-    notes: str | None,
-) -> dict:
-    cleaned_code = require_non_empty(trail_code, "код партии")
-    batch_id = uuid4()
-    now = datetime.now(timezone.utc)
-    with session() as db:
-        existing = db.scalar(
-            select(Batch.id).where(func.lower(Batch.trail_code) == cleaned_code.lower())
-        )
-        if existing is not None:
-            raise ConflictError("партия с таким кодом уже зарегистрирована")
-        row = Batch(
-            id=batch_id,
-            trail_code=cleaned_code,
-            supplier_id=supplier_id,
-            factory_id=factory_id,
-            product_grade=product_grade,
-            density_kg_per_liter=density_kg_per_liter,
-            volume_liters=volume_liters,
-            mass_kg=mass_kg,
-            status=BatchStatus.formed,
-            formed_at=now,
-            notes=notes,
-            created_at=now,
-        )
-        try:
-            db.add(row)
-            db.flush()
-            payload = make_trail_event_payload(
-                node_type=TrailNodeType.batch,
-                title=f"Зарегистрирована партия {cleaned_code}",
-                description=notes or f"Марка: {product_grade or 'ПБТ'}",
-                ref_entity_type="batch",
-                ref_entity_id=batch_id,
-                volume_liters=volume_liters,
-                occurred_at=now,
-            )
-            db.add(_new_trail_event_row(batch_id, TrailNodeType.batch, payload, now))
-            db.commit()
-        except IntegrityError as exc:
-            db.rollback()
-            conflict = db.scalar(
-                select(Batch.id).where(func.lower(Batch.trail_code) == cleaned_code.lower())
-            )
-            if conflict is not None:
-                raise ConflictError("партия с таким кодом уже зарегистрирована") from exc
-            raise
-        db.refresh(row)
-        return _batch_public(row)
-
-
-def get_batch_by_code(trail_code: str) -> dict | None:
-    cleaned = trail_code.strip().lower()
-    if not cleaned:
-        return None
-    with session() as db:
-        row = db.scalar(
-            select(Batch)
-            .where(func.lower(Batch.trail_code) == cleaned)
-            .options(selectinload(Batch.trail_events))
-        )
-        return None if row is None else _batch_with_events(row)
-
-
-def get_batch_by_id(batch_id: UUID) -> dict | None:
-    with session() as db:
-        row = db.scalar(
-            select(Batch)
-            .where(Batch.id == batch_id)
-            .options(selectinload(Batch.trail_events))
-        )
-        return None if row is None else _batch_with_events(row)
-
-
-def add_batch_event(
-    batch_id: UUID,
-    *,
-    node_type: str,
-    title: str,
-    description: str | None = None,
-    ref_entity_type: str | None = None,
-    ref_entity_id: UUID | None = None,
-    volume_liters: float | None = None,
-    status: str | None = None,
-) -> dict:
-    try:
-        node = TrailNodeType(node_type)
-    except ValueError as exc:
-        raise ValidationError("неизвестный тип события цепочки") from exc
-    target_status: BatchStatus | None = None
-    if status is not None:
-        try:
-            target_status = BatchStatus(status)
-        except ValueError as exc:
-            raise ValidationError("неизвестный статус партии") from exc
-
-    now = datetime.now(timezone.utc)
-    payload = make_trail_event_payload(
-        node_type=node,
-        title=title.strip(),
-        description=description.strip() if description else None,
-        ref_entity_type=ref_entity_type,
-        ref_entity_id=ref_entity_id,
-        volume_liters=volume_liters,
-        occurred_at=now,
-    )
-    with session() as db:
-        row = db.scalar(select(Batch).where(Batch.id == batch_id).with_for_update())
-        if row is None:
-            raise NotFoundError("Batch not found")
-        db.add(_new_trail_event_row(batch_id, node, payload, now))
-        if target_status is not None:
-            row.status = target_status
-        db.commit()
-        loaded = db.scalar(
-            select(Batch)
-            .where(Batch.id == batch_id)
-            .options(selectinload(Batch.trail_events))
-        )
-        assert loaded is not None
-        return _batch_with_events(loaded)
-
-
-def update_batch_status(batch_id: UUID, status: str, note: str | None = None) -> dict:
-    try:
-        target_status = BatchStatus(status)
-    except ValueError as exc:
-        raise ValidationError("неизвестный статус партии") from exc
-    node = TrailNodeType(batch_status_node_value(target_status.value))
-    now = datetime.now(timezone.utc)
-    payload = make_trail_event_payload(
-        node_type=node,
-        title=batch_status_title(target_status.value),
-        description=note.strip() if note else None,
-        ref_entity_type="batch",
-        ref_entity_id=batch_id,
-        occurred_at=now,
-    )
-    with session() as db:
-        row = db.scalar(select(Batch).where(Batch.id == batch_id).with_for_update())
-        if row is None:
-            raise NotFoundError("Batch not found")
-        row.status = target_status
-        db.add(_new_trail_event_row(batch_id, node, payload, now))
-        db.commit()
-        db.refresh(row)
-        return _batch_public(row)
-
-
-def _insert_batches_from_snapshot(
-    db: Session,
-    batches_data: list,
-    *,
-    skip_existing: bool = False,
-) -> int:
-    seen_ids: set[UUID] = set()
-    seen_codes: set[str] = set()
-    if skip_existing:
-        for existing in db.scalars(select(Batch)).all():
-            seen_ids.add(existing.id)
-            seen_codes.add(existing.trail_code.strip().lower())
-
-    imported = 0
-    for row in batches_data or []:
-        if not isinstance(row, dict):
-            continue
-        batch_id = UUID(str(row["id"]))
-        trail_code = str(row["trail_code"]).strip()
-        code_key = trail_code.lower()
-        if not trail_code or batch_id in seen_ids or code_key in seen_codes:
-            continue
-        seen_ids.add(batch_id)
-        seen_codes.add(code_key)
-
-        created_at = parse_iso_utc(row.get("created_at")) or datetime.now(timezone.utc)
-        formed_at = parse_iso_utc(row.get("formed_at"))
-        batch_row = Batch(
-            id=batch_id,
-            trail_code=trail_code,
-            supplier_id=None if not row.get("supplier_id") else UUID(str(row["supplier_id"])),
-            factory_id=None if not row.get("factory_id") else UUID(str(row["factory_id"])),
-            product_grade=row.get("product_grade"),
-            density_kg_per_liter=row.get("density_kg_per_liter"),
-            volume_liters=float(row["volume_liters"]),
-            mass_kg=row.get("mass_kg"),
-            status=BatchStatus(str(row.get("status") or "formed")),
-            formed_at=formed_at,
-            notes=row.get("notes"),
-            created_at=created_at,
-        )
-        db.add(batch_row)
-        db.flush()
-        for ev in row.get("events") or []:
-            if not isinstance(ev, dict):
-                continue
-            db.add(
-                BatchTrailEvent(
-                    id=UUID(str(ev["id"])),
-                    batch_id=batch_id,
-                    node_type=TrailNodeType(str(ev["node_type"])),
-                    occurred_at=parse_iso_utc(ev.get("occurred_at")) or created_at,
-                    title=str(ev["title"]),
-                    description=ev.get("description"),
-                    ref_entity_type=ev.get("ref_entity_type"),
-                    ref_entity_id=None
-                    if not ev.get("ref_entity_id")
-                    else UUID(str(ev["ref_entity_id"])),
-                    volume_liters=ev.get("volume_liters"),
-                    lat=ev.get("lat"),
-                    lon=ev.get("lon"),
-                    created_at=created_at,
-                )
-            )
-        imported += 1
-    return imported
-
-
-def import_batches_snapshot(batches_data: list) -> int:
-    """Доимпортирует партии из state.json в Postgres, пропуская уже существующие."""
-    if not batches_data:
-        return 0
-    with session() as db:
-        imported = _insert_batches_from_snapshot(db, batches_data, skip_existing=True)
-        db.commit()
-        return imported
-
-
-def import_memory_snapshot(data: dict) -> None:
-    """Разовый импорт state.json в пустую БД Postgres при старте."""
-    catalog_data = data.get("catalog") if isinstance(data.get("catalog"), dict) else {}
-    devices_data = data.get("devices") if isinstance(data.get("devices"), dict) else {}
-    owners_data = data.get("owners") if isinstance(data.get("owners"), list) else []
-    batches_data = data.get("batches") if isinstance(data.get("batches"), list) else []
-    shifts_data = data.get("shifts") if isinstance(data.get("shifts"), list) else []
-
-    books_by_key: dict[tuple[UUID, UUID], dict] = {}
-    for b in (devices_data or {}).get("books") or []:
-        if isinstance(b, dict) and "station_id" in b and "tank_id" in b:
-            books_by_key[(UUID(str(b["station_id"])), UUID(str(b["tank_id"])))] = b
-
-    with session() as db:
-        imported_station_ids: set[UUID] = set()
-        imported_tank_ids: set[UUID] = set()
-
-        for row in (catalog_data or {}).get("stations") or []:
-            if not isinstance(row, dict):
-                continue
-            sid = UUID(str(row["id"]))
-            imported_station_ids.add(sid)
-            code = str(row["code"]).strip()
-            name = str(row["name"]).strip()
-            default_mode = (
-                "virtual"
-                if ("rekon" in name.lower() or code.lower() in {"agzs-akt-12", "akt-12mkr"})
-                else "none"
-            )
-            db.add(
-                Station(
-                    id=sid,
-                    code=code,
-                    name=name,
-                    address=row.get("address"),
-                    lat=float(row["lat"]),
-                    lon=float(row["lon"]),
-                    is_active=bool(row.get("is_active", True)),
-                    columns_mode=str(row.get("columns_mode") or default_mode),
-                    columns_count=int(row["columns_count"]) if row.get("columns_count") is not None else 2,
-                )
-            )
-        for row in (catalog_data or {}).get("trucks") or []:
-            if not isinstance(row, dict):
-                continue
-            db.add(
-                Truck(
-                    id=UUID(str(row["id"])),
-                    plate_number=str(row["plate_number"]).strip(),
-                    capacity_liters=float(row["capacity_liters"]),
-                    carrier_name=row.get("carrier_name"),
-                    status=str(row.get("status") or "idle"),
-                    lat=None if row.get("lat") is None else float(row["lat"]),
-                    lon=None if row.get("lon") is None else float(row["lon"]),
-                )
-            )
-        db.flush()
-
-        for dev in (devices_data or {}).get("devices") or []:
-            if not isinstance(dev, dict):
-                continue
-            sid = UUID(str(dev["station_id"]))
-            if sid not in imported_station_ids:
-                logger.warning("import_memory_snapshot: пропуск резервуара %s (нет АГЗС %s)", dev.get("tank_id"), sid)
-                continue
-            tid = UUID(str(dev["tank_id"]))
-            imported_tank_ids.add(tid)
-            book = books_by_key.get((sid, tid), {})
-            fields = extract_book_fields(book)
-            cal = fields["calibration"]
-            tank_row = Tank(
-                id=tid,
-                station_id=sid,
-                code=str(dev["code"]).strip(),
-                capacity_liters=float(dev["capacity_liters"]),
-                has_electronic_sensor=True,
-                level_source=LevelSource.electronic,
-                ingest_token=str(dev.get("token") or secrets.token_urlsafe(24)),
-                opening_liters=fields["opening_liters"],  # type: ignore[arg-type]
-                receipts_liters=float(fields["receipts_liters"]),  # type: ignore[arg-type]
-                dispense_liters=float(fields["dispense_liters"]),  # type: ignore[arg-type]
-                dispense_before_receipts=fields["dispense_before_receipts"],  # type: ignore[arg-type]
-                pending_dispense_liters=float(fields["pending_dispense_liters"]),  # type: ignore[arg-type]
-                pending_receipt_liters=float(fields["pending_receipt_liters"]),  # type: ignore[arg-type]
-                actual_remainder_liters=fields["actual_remainder_liters"],  # type: ignore[arg-type]
-                last_volts=fields["last_volts"],  # type: ignore[arg-type]
-                last_measured_at=fields["last_measured_at"],  # type: ignore[arg-type]
-                level_logged_at=fields["level_logged_at"],  # type: ignore[arg-type]
-                sensor_watch_liters=fields["sensor_watch_liters"],  # type: ignore[arg-type]
-                sensor_watch_at=fields["sensor_watch_at"],  # type: ignore[arg-type]
-                sensor_watch_receipts=float(fields["sensor_watch_receipts"]),  # type: ignore[arg-type]
-                sensor_watch_dispense=float(fields["sensor_watch_dispense"]),  # type: ignore[arg-type]
-                cal_low_volts=None if cal is None else cal.low_volts,  # type: ignore[union-attr]
-                cal_low_percent=None if cal is None else cal.low_percent,  # type: ignore[union-attr]
-                cal_high_volts=None if cal is None else cal.high_volts,  # type: ignore[union-attr]
-                cal_high_percent=None if cal is None else cal.high_percent,  # type: ignore[union-attr]
-            )
-            recompute_tank_book(tank_row)
-            db.add(tank_row)
-        db.flush()
-
-        for owner in owners_data or []:
-            if not isinstance(owner, dict):
-                continue
-            kind = str(owner.get("kind") or "owner")
-            station_ids = owner.get("station_ids") or [owner.get("station_id")]
-            for raw_sid in station_ids:
-                if not raw_sid:
-                    continue
-                sid_val = UUID(str(raw_sid))
-                if sid_val not in imported_station_ids:
-                    logger.warning("import_memory_snapshot: пропуск привязки %s (нет АГЗС %s)", owner.get("username"), sid_val)
-                    continue
-                db.add(
-                    StationUser(
-                        id=uuid4(),
-                        station_id=sid_val,
-                        username=str(owner["username"]).strip().lower(),
-                        password_hash=str(owner["password_hash"]),
-                        kind=kind,
-                    )
-                )
-        for shift in shifts_data or []:
-            if not isinstance(shift, dict) or not shift.get("id") or not shift.get("station_id"):
-                continue
-            sid_val = UUID(str(shift["station_id"]))
-            if sid_val not in imported_station_ids:
-                logger.warning("import_memory_snapshot: пропуск смены %s (нет АГЗС %s)", shift.get("id"), sid_val)
-                continue
-            opened_at = parse_iso_utc(shift.get("opened_at"))
-            if opened_at is None:
-                continue
-            db.add(
-                StationShiftRecord(
-                    id=UUID(str(shift["id"])),
-                    station_id=sid_val,
-                    status=str(shift.get("status") or "open"),
-                    opened_by=str(shift.get("opened_by") or ""),
-                    closed_by=None if shift.get("closed_by") is None else str(shift["closed_by"]),
-                    opened_at=opened_at,
-                    closed_at=parse_iso_utc(shift.get("closed_at")),
-                    opening_tank_liters=None
-                    if shift.get("opening_tank_liters") is None
-                    else float(shift["opening_tank_liters"]),
-                    opening_tanks_json=dump_shift_tanks(load_shift_tanks(shift.get("opening_tanks"))),
-                    closing_tank_liters=None
-                    if shift.get("closing_tank_liters") is None
-                    else float(shift["closing_tank_liters"]),
-                    closing_tanks_json=dump_shift_tanks(load_shift_tanks(shift.get("closing_tanks"))),
-                    receipts_liters=float(shift.get("receipts_liters") or 0.0),
-                    dispensed_liters=float(shift.get("dispensed_liters") or 0.0),
-                    dispense_count=int(shift.get("dispense_count") or 0),
-                    total_amount_kzt=None
-                    if shift.get("total_amount_kzt") is None
-                    else float(shift["total_amount_kzt"]),
-                    columns_summary_json=dump_shift_columns(load_shift_columns(shift.get("columns"))),
-                    tank_delta_liters=None
-                    if shift.get("tank_delta_liters") is None
-                    else float(shift["tank_delta_liters"]),
-                    discrepancy_liters=None
-                    if shift.get("discrepancy_liters") is None
-                    else float(shift["discrepancy_liters"]),
-                    note=None if shift.get("note") is None else str(shift["note"]),
-                )
-            )
-        _insert_batches_from_snapshot(db, batches_data, skip_existing=False)
-        edge_data = data.get("edge_fleet") if isinstance(data.get("edge_fleet"), dict) else {}
-        for ring, raw_rel in ((edge_data or {}).get("releases") or {}).items():
-            if not isinstance(raw_rel, dict) or not raw_rel.get("version"):
-                continue
-            db.add(
-                EdgeReleaseRecord(
-                    channel=str(raw_rel.get("channel") or ring),
-                    version=str(raw_rel["version"]),
-                    artifact_url=str(raw_rel.get("artifact_url") or ""),
-                    sha256=str(raw_rel.get("sha256") or ""),
-                    min_version=raw_rel.get("min_version"),
-                    notes=str(raw_rel.get("notes") or ""),
-                    signature=raw_rel.get("signature"),
-                )
-            )
-        seen_rings: dict[str, str] = {}
-        for code in (edge_data or {}).get("ring0_stations") or []:
-            cleaned_code = str(code).strip()
-            if cleaned_code:
-                seen_rings[cleaned_code] = "ring0"
-        for code in (edge_data or {}).get("ring1_stations") or []:
-            cleaned_code = str(code).strip()
-            if cleaned_code:
-                seen_rings[cleaned_code] = "ring1"
-        for code, ring in seen_rings.items():
-            db.add(EdgeRingStationRecord(station_code=code, ring=ring))
-        for raw_node in (edge_data or {}).get("nodes") or []:
-            if not isinstance(raw_node, dict) or not raw_node.get("station_code"):
-                continue
-            raw_sid = raw_node.get("station_id")
-            sid_val = UUID(str(raw_sid)) if raw_sid else None
-            if sid_val is not None and db.get(Station, sid_val) is None:
-                sid_val = None
-            db.add(
-                EdgeNodeStatusRecord(
-                    station_code=str(raw_node["station_code"]).strip(),
-                    station_id=sid_val,
-                    current_version=str(raw_node.get("current_version") or ""),
-                    target_version=str(raw_node.get("target_version") or ""),
-                    channel=str(raw_node.get("channel") or "ring2"),
-                    up_to_date=bool(raw_node.get("up_to_date", True)),
-                    outbox_pending=int(raw_node.get("outbox_pending") or 0),
-                    active_pumps=int(raw_node.get("active_pumps") or 0),
-                    update_status=str(raw_node.get("update_status") or "ok"),
-                    last_error=raw_node.get("last_error"),
-                    last_seen_at=parse_iso_utc(raw_node.get("last_seen_at")) or datetime.now(timezone.utc),
-                )
-            )
-        balance_data = data.get("balance_log") if isinstance(data.get("balance_log"), dict) else {}
-        imported_snapshot_ids: set[UUID] = set()
-        for snap in (balance_data or {}).get("snapshots") or []:
-            if not isinstance(snap, dict) or not snap.get("id"):
-                continue
-            sid_val = UUID(str(snap["station_id"]))
-            tid_val = UUID(str(snap["tank_id"]))
-            if sid_val not in imported_station_ids or tid_val not in imported_tank_ids:
-                continue
-            snap_id = UUID(str(snap["id"]))
-            imported_snapshot_ids.add(snap_id)
-            db.add(
-                BalanceSnapshot(
-                    id=snap_id,
-                    station_id=sid_val,
-                    tank_id=tid_val,
-                    period_start=parse_iso_utc(snap.get("period_start")) or datetime.now(timezone.utc),
-                    period_end=parse_iso_utc(snap.get("period_end")) or datetime.now(timezone.utc),
-                    previous_remainder_liters=float(snap["previous_remainder_liters"]),
-                    receipts_liters=float(snap.get("receipts_liters") or 0.0),
-                    dispense_liters=float(snap.get("dispense_liters") or 0.0),
-                    calculated_remainder_liters=float(snap["calculated_remainder_liters"]),
-                    actual_remainder_liters=snap.get("actual_remainder_liters"),
-                    delta_liters=snap.get("delta_liters"),
-                    status=str(snap.get("status") or "ok"),
-                    created_at=parse_iso_utc(snap.get("created_at")) or datetime.now(timezone.utc),
-                )
-            )
-        db.flush()
-        for ev in (balance_data or {}).get("events") or []:
-            if not isinstance(ev, dict) or not ev.get("id"):
-                continue
-            sid_val = UUID(str(ev["station_id"]))
-            if sid_val not in imported_station_ids:
-                continue
-            raw_tid = ev.get("tank_id")
-            tid_val = UUID(str(raw_tid)) if raw_tid else None
-            if tid_val is not None and tid_val not in imported_tank_ids:
-                tid_val = None
-            raw_snap_id = ev.get("balance_snapshot_id")
-            snap_id_val = UUID(str(raw_snap_id)) if raw_snap_id else None
-            if snap_id_val is not None and snap_id_val not in imported_snapshot_ids:
-                snap_id_val = None
-            db.add(
-                DiscrepancyEvent(
-                    id=UUID(str(ev["id"])),
-                    station_id=sid_val,
-                    tank_id=tid_val,
-                    balance_snapshot_id=snap_id_val,
-                    event_type=str(ev["event_type"]),
-                    severity=str(ev.get("severity") or "warning"),
-                    delta_liters=ev.get("delta_liters"),
-                    title=str(ev["title"]),
-                    description=ev.get("description"),
-                    is_resolved=bool(ev.get("is_resolved", False)),
-                    detected_at=parse_iso_utc(ev.get("detected_at")) or datetime.now(timezone.utc),
-                    resolved_at=parse_iso_utc(ev.get("resolved_at")),
-                )
-            )
-        db.commit()
-
-
-def _snapshot_to_dict(row: BalanceSnapshot) -> dict:
-    return {
-        "id": row.id,
-        "station_id": row.station_id,
-        "tank_id": row.tank_id,
-        "period_start": row.period_start,
-        "period_end": row.period_end,
-        "previous_remainder_liters": row.previous_remainder_liters,
-        "receipts_liters": row.receipts_liters,
-        "dispense_liters": row.dispense_liters,
-        "calculated_remainder_liters": row.calculated_remainder_liters,
-        "actual_remainder_liters": row.actual_remainder_liters,
-        "delta_liters": row.delta_liters,
-        "status": row.status,
-        "created_at": row.created_at,
-    }
-
-
-def _event_to_dict(row: DiscrepancyEvent) -> dict:
-    return {
-        "id": row.id,
-        "station_id": row.station_id,
-        "tank_id": row.tank_id,
-        "balance_snapshot_id": row.balance_snapshot_id,
-        "event_type": row.event_type.value if hasattr(row.event_type, "value") else str(row.event_type),
-        "severity": row.severity.value if hasattr(row.severity, "value") else str(row.severity),
-        "delta_liters": row.delta_liters,
-        "title": row.title,
-        "description": row.description,
-        "is_resolved": row.is_resolved,
-        "detected_at": row.detected_at,
-        "resolved_at": row.resolved_at,
-    }
-
-
-def record_reconcile(
-    *,
-    station_id: UUID,
-    tank_id: UUID,
-    period_start: datetime,
-    period_end: datetime,
-    previous_remainder_liters: float,
-    receipts_liters: float,
-    dispense_liters: float,
-    actual_remainder_liters: float | None,
-) -> dict:
-    with session() as db:
-        tank = db.get(Tank, tank_id)
-        if tank is None or tank.station_id != station_id:
-            raise NotFoundError("резервуар не найден")
-        calculated = calculate_remainder(previous_remainder_liters, receipts_liters, dispense_liters)
-        result = classify_discrepancy(
-            calculated,
-            actual_remainder_liters,
-            capacity_liters=tank.capacity_liters,
-        )
-        alert = None
-        if actual_remainder_liters is not None:
-            elapsed = as_utc(period_end) - as_utc(period_start)
-            if elapsed.total_seconds() < 0:
-                elapsed = timedelta(0)
-            alert = classify_sensor_watch(
-                previous_liters=previous_remainder_liters,
-                current_liters=actual_remainder_liters,
-                elapsed=elapsed,
-                receipts_liters=receipts_liters,
-                dispense_liters=dispense_liters,
-                capacity_liters=tank.capacity_liters,
-            )
-        now = datetime.now(timezone.utc)
-        snap = BalanceSnapshot(
-            id=uuid4(),
-            station_id=station_id,
-            tank_id=tank_id,
-            period_start=as_utc(period_start),
-            period_end=as_utc(period_end),
-            previous_remainder_liters=previous_remainder_liters,
-            receipts_liters=receipts_liters,
-            dispense_liters=dispense_liters,
-            calculated_remainder_liters=result.calculated_remainder_liters,
-            actual_remainder_liters=actual_remainder_liters,
-            delta_liters=result.delta_liters,
-            status=result.status,
-            created_at=now,
-        )
-        db.add(snap)
-        if alert is not None:
-            db.add(
-                DiscrepancyEvent(
-                    id=uuid4(),
-                    station_id=station_id,
-                    tank_id=tank_id,
-                    balance_snapshot_id=snap.id,
-                    event_type=alert.event_type,
-                    severity=alert.severity,
-                    delta_liters=alert.delta_liters,
-                    title=alert.title,
-                    description=alert.description,
-                    is_resolved=False,
-                    detected_at=now,
-                    resolved_at=None,
-                )
-            )
-        db.flush()
-        out = _snapshot_to_dict(snap)
-        db.commit()
-        return out
-
-
-def list_balance_snapshots(station_id: UUID, limit: int = 1000) -> list[dict]:
-    with session() as db:
-        rows = db.scalars(
-            select(BalanceSnapshot)
-            .where(BalanceSnapshot.station_id == station_id)
-            .order_by(BalanceSnapshot.created_at)
-            .limit(limit)
-        ).all()
-        return [_snapshot_to_dict(row) for row in rows]
-
-
-def list_discrepancy_events(
-    station_id: UUID | None = None,
-    unresolved_only: bool = False,
-    limit: int = 1000,
-) -> list[dict]:
-    with session() as db:
-        query = select(DiscrepancyEvent)
-        if station_id is not None:
-            query = query.where(DiscrepancyEvent.station_id == station_id)
-        if unresolved_only:
-            query = query.where(DiscrepancyEvent.is_resolved.is_(False))
-        rows = db.scalars(query.order_by(DiscrepancyEvent.detected_at).limit(limit)).all()
-        return [_event_to_dict(row) for row in rows]
-
-
-def get_discrepancy_event(event_id: UUID) -> dict | None:
-    with session() as db:
-        row = db.get(DiscrepancyEvent, event_id)
-        return None if row is None else _event_to_dict(row)
-
-
-def resolve_discrepancy_event(event_id: UUID, note: str | None) -> dict | None:
-    with session() as db:
-        row = db.get(DiscrepancyEvent, event_id)
-        if row is None:
-            return None
-        row.is_resolved = True
-        row.resolved_at = datetime.now(timezone.utc)
-        if note:
-            row.description = (row.description or "") + f" | resolved: {note}"
-        db.commit()
-        db.refresh(row)
-        return _event_to_dict(row)

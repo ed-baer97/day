@@ -49,7 +49,7 @@ def test_domain_layer_has_no_framework_schema_or_service_imports():
 
 
 def test_services_do_not_import_fastapi():
-    for path in sorted((BACKEND_APP / "services").glob("*.py")):
+    for path in sorted((BACKEND_APP / "services").rglob("*.py")):
         for mod, _ in _imported_modules(path):
             assert not mod.startswith("fastapi"), f"{path.name} импортирует {mod}"
 
@@ -66,9 +66,10 @@ def test_postgres_adapter_does_not_import_memory_adapters_or_shelly():
         "app.services.memory_account",
         "app.services.shelly_link",
     )
-    pg_path = BACKEND_APP / "services" / "postgres_account.py"
-    for mod, _ in _imported_modules(pg_path):
-        assert not mod.startswith(forbidden), f"postgres_account.py импортирует {mod}"
+    pg_paths = [BACKEND_APP / "services" / "postgres_account.py", *sorted((BACKEND_APP / "services" / "pg").glob("*.py"))]
+    for pg_path in pg_paths:
+        for mod, _ in _imported_modules(pg_path):
+            assert not mod.startswith(forbidden), f"{pg_path.name} импортирует {mod}"
 
 
 def test_device_ingest_has_no_deferred_in_function_imports():

@@ -13,7 +13,7 @@ from app.domain.entities import StationOwner
 from app.domain.errors import ConflictError, NotFoundError, ValidationError
 from app.services.account_helpers import clean_owner_username, require_owner_password, require_user_password
 from app.services.memory_state import persist, register_store
-from app.services.passwords import hash_password, verify_password
+from app.services.passwords import hash_password, verify_dummy_password, verify_password
 
 _lock = threading.Lock()
 _owners: list[StationOwner] = []
@@ -316,9 +316,14 @@ def authenticate_owner(username: str, password: str) -> StationOwner | None:
     with _lock:
         owner = next((row for row in _owners if row.username == cleaned), None)
         if owner is None:
-            return None
-        password_hash = owner.password_hash
-        found = _copy_account(owner)
+            password_hash = None
+            found = None
+        else:
+            password_hash = owner.password_hash
+            found = _copy_account(owner)
+    if password_hash is None:
+        verify_dummy_password(password)
+        return None
     if not verify_password(password, password_hash):
         return None
     return found

@@ -34,6 +34,9 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
 
   useEffect(() => {
     let live = true;
+    setDevices([]);
+    setTankId("");
+    setRows([]);
     api
       .tankDevices(stationId)
       .then((list) => {

@@ -99,10 +99,17 @@ def normalize_host(raw: str) -> str:
     if lowered in _FORBIDDEN_HOSTS or lowered.endswith(".internal") or lowered.endswith(".localhost"):
         raise ValidationError("недопустимый внутренний или служебный адрес Shelly")
 
-    if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", text_ip):
-        if any(int(part) > 255 for part in text_ip.split(".")):
+    if text_ip.isdigit():
+        raise ValidationError("укажите IP-адрес Shelly, например 192.168.0.104")
+
+    if re.fullmatch(r"(?:\d+\.){3}\d+", text_ip):
+        parts = text_ip.split(".")
+        if any(len(part) > 3 or int(part) > 255 or (len(part) > 1 and part.startswith("0")) for part in parts):
             raise ValidationError("укажите IP-адрес Shelly, например 192.168.0.104")
-        addr = ipaddress.IPv4Address(text_ip)
+        try:
+            addr = ipaddress.IPv4Address(text_ip)
+        except ipaddress.AddressValueError as exc:
+            raise ValidationError("укажите IP-адрес Shelly, например 192.168.0.104") from exc
         if addr.is_loopback or addr.is_unspecified or addr.is_link_local or addr.is_multicast:
             raise ValidationError("недопустимый внутренний или служебный IP-адрес Shelly")
     return text

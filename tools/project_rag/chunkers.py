@@ -879,16 +879,24 @@ def parse_markdown(
     cur_start = 1
     cur_lines: list[str] = []
     cur_trail: list[str] = [Path(rel_path).stem]
-    in_fence = False
+    fence_char: str | None = None
+    fence_len = 0
 
     for idx, line in enumerate(lines, start=1):
         stripped = line.lstrip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
+        fence_match = re.match(r"^(`{3,}|~{3,})", stripped)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence_char is None:
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and not stripped[len(marker) :].strip():
+                fence_char = None
+                fence_len = 0
             cur_lines.append(line)
             continue
 
-        if not in_fence:
+        if fence_char is None:
             m = _MD_HEADING_RE.match(line)
             if m:
                 if cur_lines and any(ln.strip() for ln in cur_lines):

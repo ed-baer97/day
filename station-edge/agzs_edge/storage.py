@@ -433,11 +433,11 @@ class EdgeDatabase:
             conn.execute(
                 """
                 DELETE FROM raw_frames
-                WHERE id NOT IN (
-                    SELECT id FROM raw_frames ORDER BY id DESC LIMIT ?
+                WHERE id < (
+                    SELECT id FROM raw_frames ORDER BY id DESC LIMIT 1 OFFSET ?
                 )
                 """,
-                (_MAX_RAW_FRAMES,),
+                (_MAX_RAW_FRAMES - 1,),
             )
 
     def record_completed_dispense(

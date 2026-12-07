@@ -158,7 +158,7 @@ export default function StationOwnerCard({
           <label>
             Пароль (не менее 6 символов)
             <input
-              type="text"
+              type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"

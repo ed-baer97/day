@@ -16,7 +16,7 @@ from app.domain.entities import (
     TankDevice,
     TruckCard,
 )
-from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
+from app.domain.errors import ConflictError, NotFoundError, ValidationError
 from app.domain.shifts import (
     ShiftDispenseSample,
     compute_shift_balance,
@@ -376,26 +376,6 @@ def accept_receipt(body: ReceiptIngest) -> IngestAck:
     return ack
 
 
-def _assert_device_scope(
-    device: TankDevice,
-    station_id: UUID | None,
-    tank_id: UUID | None,
-) -> None:
-    if station_id is not None and station_id != device.station_id:
-        raise ForbiddenError("токен принадлежит другой заправке")
-    if tank_id is not None and tank_id != device.tank_id:
-        raise ForbiddenError("токен принадлежит другому резервуару")
-
-
-def bind_level(body: LevelIngest, token: str | None) -> LevelIngest:
-    device = tank_by_token(token)
-    if device is not None:
-        _assert_device_scope(device, body.station_id, body.tank_id)
-        return body.model_copy(update={"station_id": device.station_id, "tank_id": device.tank_id})
-    require_station_and_tank(body.station_id, body.tank_id)
-    return body
-
-
 def bind_calibration(body: CalibrationIn, token: str | None = None) -> CalibrationIn:
     del token
     station_id, tank_id = require_station_and_tank(body.station_id, body.tank_id)
@@ -412,22 +392,6 @@ def bind_calibration(body: CalibrationIn, token: str | None = None) -> Calibrati
         pass
     if body.capacity_liters is None:
         raise ValidationError("укажите объём резервуара на карточке")
-    return body
-
-
-def bind_dispense(body: DispenseIngest, token: str | None) -> DispenseIngest:
-    device = tank_by_token(token)
-    if device is not None:
-        _assert_device_scope(device, body.station_id, body.tank_id)
-        return body.model_copy(update={"station_id": device.station_id, "tank_id": device.tank_id})
-    return body
-
-
-def bind_receipt(body: ReceiptIngest, token: str | None) -> ReceiptIngest:
-    device = tank_by_token(token)
-    if device is not None:
-        _assert_device_scope(device, body.station_id, body.tank_id)
-        return body.model_copy(update={"station_id": device.station_id, "tank_id": device.tank_id})
     return body
 
 
@@ -891,9 +855,6 @@ __all__ = [
     "authenticate_station_user",
     "backend",
     "bind_calibration",
-    "bind_dispense",
-    "bind_level",
-    "bind_receipt",
     "close_station_shift",
     "create_batch",
     "create_owner_account",

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from app.domain.access import ROLE_ADMIN, ROLE_CASHIER, ROLE_OWNER, ROLE_STATION
 from app.auth import (
+    _MAX_IP_FAILED_ATTEMPTS,
     check_login_rate_limit,
     clear_login_failures,
     credentials_match,
@@ -24,11 +25,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/login", response_model=SessionOut)
 def login(body: LoginIn, request: Request) -> SessionOut:
     client_host = request.client.host if request.client else "local"
+    ip_key = f"ip:{client_host}"
     key = f"{client_host}:{body.username.strip().lower()}"
+    check_login_rate_limit(ip_key, max_attempts=_MAX_IP_FAILED_ATTEMPTS)
     check_login_rate_limit(key)
     settings = get_settings()
     if credentials_match(body.username, body.password):
         clear_login_failures(key)
+        clear_login_failures(ip_key)
         return SessionOut(
             token=issue_token(body.username, settings.auth_secret, role=ROLE_ADMIN),
             username=settings.admin_username,
@@ -38,6 +42,7 @@ def login(body: LoginIn, request: Request) -> SessionOut:
     user = authenticate_station_user(body.username, body.password)
     if user is not None:
         clear_login_failures(key)
+        clear_login_failures(ip_key)
         ids = list(user.stations()) if hasattr(user, "stations") else [user.station_id]
         kind = getattr(user, "kind", None)
         if kind == "cashier":
@@ -54,6 +59,7 @@ def login(body: LoginIn, request: Request) -> SessionOut:
             station_ids=ids,
         )
     record_login_failure(key)
+    record_login_failure(ip_key)
     raise HTTPException(status_code=401, detail="Неверный логин или пароль")
 
 

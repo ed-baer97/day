@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 from pathlib import Path
@@ -41,7 +42,17 @@ def main(argv: list[str] | None = None) -> int:
 
     p_set = sub.add_parser("set", help="Записать/обновить токен через GUI-подтверждение")
     p_set.add_argument("name", help="Имя ключа")
-    p_set.add_argument("value", help="Значение токена")
+    p_set.add_argument(
+        "value",
+        nargs="?",
+        default=None,
+        help="Значение токена (лучше передавать через --value-stdin или интерактивный ввод)",
+    )
+    p_set.add_argument(
+        "--value-stdin",
+        action="store_true",
+        help="Прочитать значение секрета из stdin (не попадает в историю команд и argv)",
+    )
     p_set.add_argument("--category", choices=sorted(VALID_CATEGORIES), default="other")
     p_set.add_argument("--station", default="")
     p_set.add_argument("--description", default="")
@@ -80,9 +91,23 @@ def main(argv: list[str] | None = None) -> int:
             res = client.get_secret(name=args.name, reason=args.reason, actor="cli")
             print(json.dumps(res, ensure_ascii=False, indent=2))
         elif cmd == "set":
+            if args.value_stdin:
+                secret_value = sys.stdin.read().rstrip("\r\n")
+            elif args.value is not None:
+                print(
+                    "Предупреждение: передача секрета позиционным аргументом видна в списке процессов и истории. "
+                    "Используйте --value-stdin или интерактивный ввод.",
+                    file=sys.stderr,
+                )
+                secret_value = args.value
+            else:
+                secret_value = getpass.getpass("Значение секрета: ")
+            if not secret_value:
+                print("Ошибка: значение секрета не может быть пустым", file=sys.stderr)
+                return 1
             res = client.set_secret(
                 name=args.name,
-                value=args.value,
+                value=secret_value,
                 category=args.category,
                 station=args.station,
                 description=args.description,

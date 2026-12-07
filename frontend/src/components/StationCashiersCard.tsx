@@ -3,17 +3,7 @@ import { api, type CashierAccount, type CatalogStation } from "../api/client";
 import { messageOf } from "../catalog";
 import ConfirmModal from "./ConfirmModal";
 import { useToast } from "./Toast";
-
-function generateRandomPassword(length = 10): string {
-  const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  let out = "";
-  for (let i = 0; i < length; i += 1) {
-    out += chars[bytes[i] % chars.length];
-  }
-  return out;
-}
+import { generateRandomPassword } from "../utils/password";
 
 export default function StationCashiersCard({
   stationId,
@@ -266,7 +256,7 @@ export default function StationCashiersCard({
             Пароль (не менее 6 символов)
             <div style={{ display: "flex", gap: 6 }}>
               <input
-                type="text"
+                type="password"
                 style={{ flex: 1, minWidth: 0 }}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -339,10 +329,11 @@ export default function StationCashiersCard({
                             </select>
                           ) : null}
                           <input
-                            type="text"
+                            type="password"
                             value={resetPassword}
                             onChange={(e) => setResetPassword(e.target.value)}
                             placeholder="Новый пароль (опционально, ≥ 6)"
+                            autoComplete="new-password"
                             minLength={resetPassword ? 6 : undefined}
                           />
                           <button

@@ -37,11 +37,12 @@ from app.services.session_revocation import (
 )
 
 _lock = threading.Lock()
-_revoked_tokens: dict[str, None] = {}
+_revoked_tokens: dict[str, int] = {}
 _MAX_REVOKED = 4096
 
 _LOGIN_WINDOW_SECONDS = 60.0
 _MAX_FAILED_ATTEMPTS = 5
+_MAX_IP_FAILED_ATTEMPTS = 25
 _failed_logins: dict[str, list[float]] = defaultdict(list)
 
 
@@ -79,7 +80,7 @@ def reset_auth_state() -> None:
     reset_session_revocations()
 
 
-def check_login_rate_limit(client_key: str) -> None:
+def check_login_rate_limit(client_key: str, *, max_attempts: int = _MAX_FAILED_ATTEMPTS) -> None:
     now = time.monotonic()
     with _lock:
         attempts = [t for t in _failed_logins.get(client_key, []) if now - t < _LOGIN_WINDOW_SECONDS]
@@ -87,7 +88,7 @@ def check_login_rate_limit(client_key: str) -> None:
             _failed_logins[client_key] = attempts
         else:
             _failed_logins.pop(client_key, None)
-        if len(attempts) >= _MAX_FAILED_ATTEMPTS:
+        if len(attempts) >= max_attempts:
             raise HTTPException(
                 status_code=429,
                 detail="Слишком много неудачных попыток входа. Подождите минуту.",
@@ -120,12 +121,30 @@ def clear_login_failures(client_key: str) -> None:
 
 
 def revoke_token(token: str) -> None:
+    now = int(time.time())
+    expires = now + 12 * 3600
+    blob = token.partition(".")[0]
+    if blob:
+        try:
+            payload = base64.urlsafe_b64decode(blob + "=" * (-len(blob) % 4))
+            parsed = _parse_token_fields(payload)
+            if parsed is not None:
+                expires = parsed[0]
+        except ValueError:
+            pass
+    if expires <= now:
+        return
     with _lock:
         if len(_revoked_tokens) >= _MAX_REVOKED:
-            drop_count = len(_revoked_tokens) // 2
-            for old_tok in list(_revoked_tokens.keys())[:drop_count]:
+            expired_keys = [tok for tok, exp in _revoked_tokens.items() if exp <= now]
+            for old_tok in expired_keys:
                 _revoked_tokens.pop(old_tok, None)
-        _revoked_tokens[token] = None
+        if len(_revoked_tokens) >= _MAX_REVOKED:
+            # Вытесняем токены с самым ранним сроком истечения, а не произвольные свежие.
+            by_exp = sorted(_revoked_tokens.items(), key=lambda item: item[1])
+            for old_tok, _exp in by_exp[: len(by_exp) // 4]:
+                _revoked_tokens.pop(old_tok, None)
+        _revoked_tokens[token] = expires
 
 
 def _same(left: str, right: str) -> bool:
@@ -173,21 +192,14 @@ def _decode_verified_payload(token: str, secret: str) -> bytes | None:
 def _parse_token_fields(payload: bytes) -> tuple[int, str, str, str] | None:
     try:
         parts = payload.decode().split(":")
-        if len(parts) == 2:
-            # Самый старый формат: expires:username
-            expires_raw, username = parts
-            role, station_raw = ROLE_ADMIN, ""
-        elif len(parts) == 3:
-            # expires:nonce:username
-            expires_raw, _nonce, username = parts
-            role, station_raw = ROLE_ADMIN, ""
-        elif len(parts) == 5:
-            # expires:nonce:username:role:station_id
-            expires_raw = parts[0]
-            username = parts[2]
-            role = parts[3] or ROLE_ADMIN
-            station_raw = parts[4]
-        else:
+        if len(parts) != 5:
+            return None
+        # expires:nonce:username:role:station_id
+        expires_raw = parts[0]
+        username = parts[2]
+        role = parts[3]
+        station_raw = parts[4]
+        if not role:
             return None
         return int(expires_raw), username, role, station_raw
     except ValueError:
@@ -238,14 +250,6 @@ def read_token(token: str, secret: str) -> str | None:
 def credentials_match(username: str, password: str) -> bool:
     settings = get_settings()
     return _same(username, settings.admin_username) and _same(password, settings.admin_password)
-
-
-def is_admin_authorization(authorization: str | None) -> bool:
-    settings = get_settings()
-    if settings.auth_disabled:
-        return True
-    principal = current_principal(authorization)
-    return principal is not None and principal.is_admin
 
 
 def has_valid_admin_token(authorization: str | None) -> bool:

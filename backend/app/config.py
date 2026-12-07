@@ -71,9 +71,21 @@ class Settings(BaseSettings):
         return f"{self.public_base_url.rstrip('/')}{self.ingest_level_path}"
 
     def validate_production_secrets(self) -> None:
-        """Запрещает запуск в postgres-режиме с дефолтными паролем админа или секретом подписи."""
-        if not self.use_postgres or self.auth_disabled:
+        """Запрещает запуск в postgres-режиме с небезопасными настройками, дефолтами или обходами."""
+        if not self.use_postgres:
             return
+        if self.auth_disabled:
+            raise RuntimeError(
+                "AUTH_DISABLED=true недопустим для ACCOUNT_STORE=postgres: "
+                "отключите AUTH_DISABLED на боевом сервере"
+            )
+        if self.allow_anonymous_ingest:
+            raise RuntimeError(
+                "ALLOW_ANONYMOUS_INGEST=true недопустим для ACCOUNT_STORE=postgres: "
+                "используйте токены устройств"
+            )
+        if ":" in self.admin_username:
+            raise RuntimeError("ADMIN_USERNAME не должен содержать символ ':'")
         admin_pwd = self.admin_password.strip()
         if (
             admin_pwd in {"lpg-admin", "change-me"}
@@ -94,6 +106,16 @@ class Settings(BaseSettings):
                 "Небезопасный AUTH_SECRET для ACCOUNT_STORE=postgres: "
                 "задайте собственный секрет длиной не менее 16 символов в .env"
             )
+        for env_name, raw_tok in (
+            ("INGEST_TOKEN", self.ingest_token),
+            ("GPS_INGEST_TOKEN", self.gps_ingest_token),
+        ):
+            tok = raw_tok.strip()
+            if tok and (tok == "change-me" or tok.lower().startswith("replace-with-")):
+                raise RuntimeError(
+                    f"Небезопасный {env_name} для ACCOUNT_STORE=postgres: "
+                    f"замените шаблонное значение в .env"
+                )
 
 
 @lru_cache

@@ -85,6 +85,16 @@ function liveLevelsPlugin() {
 
 export default defineConfig({
   plugins: [react(), liveLevelsPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom"],
+          maplibre: ["maplibre-gl"],
+        },
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,

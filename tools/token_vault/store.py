@@ -48,9 +48,9 @@ def _require_master_password(password: str, *, label: str = "Мастер-пар
 
 
 def _validated_kdf(n: int, r: int, p: int) -> tuple[int, int, int]:
-    if n < 2**14 or n > 2**20 or (n & (n - 1)) != 0:
+    if n < 2**14 or n > 2**18 or (n & (n - 1)) != 0:
         raise VaultCryptoError("Некорректный параметр scrypt N в метаданных хранилища")
-    if not 1 <= r <= 32 or not 1 <= p <= 8:
+    if not 1 <= r <= 16 or not 1 <= p <= 8:
         raise VaultCryptoError("Некорректные параметры scrypt r/p в метаданных хранилища")
     return n, r, p
 
@@ -591,10 +591,10 @@ class VaultStore:
             if key.startswith("export "):
                 key = key[7:].strip()
             raw_val = val.strip()
-            if len(raw_val) >= 2 and raw_val[0] == '"' and raw_val[-1] == '"':
-                parsed_val = raw_val[1:-1]
-            elif len(raw_val) >= 2 and raw_val[0] == "'" and raw_val[-1] == "'":
-                parsed_val = raw_val[1:-1]
+            if raw_val.startswith(('"', "'")):
+                quote = raw_val[0]
+                end_idx = raw_val.find(quote, 1)
+                parsed_val = raw_val[1:end_idx] if end_idx > 0 else raw_val[1:]
             else:
                 parsed_val = raw_val.split(" #", 1)[0].split("\t#", 1)[0].strip()
             if not key or not parsed_val or parsed_val == "change-me":

@@ -32,13 +32,13 @@ from app.services.boot import import_state_if_empty, restore_memory_state, run_m
 from app.services.shelly_link import shelly_poller
 
 
+def _is_test_runtime() -> bool:
+    return "PYTEST_CURRENT_TEST" in os.environ or os.environ.get("TESTING") == "true"
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    testing = (
-        "PYTEST_CURRENT_TEST" in os.environ
-        or os.environ.get("TESTING") == "true"
-        or os.environ.get("AUTH_DISABLED") == "true"
-    )
+    testing = _is_test_runtime()
     if not testing:
         settings = get_settings()
         if settings.use_postgres:
@@ -67,10 +67,12 @@ def create_app() -> FastAPI:
     async def handle_domain_error(_request: Request, exc: DomainError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
+    cors_origins = settings.cors_origin_list
+    allow_credentials = "*" not in cors_origins
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials=allow_credentials,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "X-Device-Token"],
     )
@@ -81,6 +83,7 @@ def create_app() -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         if not request.url.path.startswith(f"{settings.api_prefix}/public"):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -106,11 +109,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health", response_model=HealthOut, tags=["health"])
     def health() -> HealthOut | JSONResponse:
-        testing = (
-            "PYTEST_CURRENT_TEST" in os.environ
-            or os.environ.get("TESTING") == "true"
-            or os.environ.get("AUTH_DISABLED") == "true"
-        )
+        testing = _is_test_runtime()
         if settings.use_postgres and not testing:
             from sqlalchemy import text
 

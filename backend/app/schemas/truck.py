@@ -20,7 +20,7 @@ class TruckOut(BaseModel):
 
 class TruckCreate(BaseModel):
     plate_number: str = Field(min_length=1, max_length=32)
-    capacity_liters: float = Field(gt=0)
+    capacity_liters: float = Field(gt=0, le=10_000_000, allow_inf_nan=False)
     carrier_name: str | None = None
     status: str = "idle"
     lat: float | None = Field(default=None, ge=-90, le=90)
@@ -29,7 +29,7 @@ class TruckCreate(BaseModel):
 
 class TruckUpdate(BaseModel):
     plate_number: str | None = Field(default=None, min_length=1, max_length=32)
-    capacity_liters: float | None = Field(default=None, gt=0)
+    capacity_liters: float | None = Field(default=None, gt=0, le=10_000_000, allow_inf_nan=False)
     carrier_name: str | None = None
     status: str | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)

@@ -8,7 +8,14 @@ import os
 import sys
 import traceback
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any
+
+from tools.mcp_stdio import (  # noqa: E402
+    MAX_MESSAGE_BYTES as _MAX_MESSAGE_BYTES,  # noqa: F401
+    read_message as _read_message,  # noqa: F401
+    run_stdio_loop,
+    write_message as _write_message,  # noqa: F401
+)
 
 os.environ.setdefault("PYTHONUTF8", "1")
 
@@ -142,51 +149,7 @@ _TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, bool]:
-    """Читает JSON-RPC сообщение (Content-Length framing или NDJSON)."""
-    while True:
-        first = stream.readline()
-        if not first:
-            return None, False
-        stripped = first.strip()
-        if not stripped:
-            continue
-        if stripped.startswith(b"{"):
-            return json.loads(stripped.decode("utf-8")), False
-
-        headers: dict[str, str] = {}
-        line = first
-        while line and line.strip():
-            decoded = line.decode("ascii", errors="ignore")
-            if ":" in decoded:
-                k, v = decoded.split(":", 1)
-                headers[k.strip().lower()] = v.strip()
-            line = stream.readline()
-        try:
-            length = int(headers.get("content-length", "0"))
-        except ValueError:
-            return None, True
-        if length <= 0:
-            return None, True
-        chunks: list[bytes] = []
-        remaining = length
-        while remaining > 0:
-            chunk = stream.read(remaining)
-            if not chunk:
-                return None, True
-            chunks.append(chunk)
-            remaining -= len(chunk)
-        return json.loads(b"".join(chunks).decode("utf-8")), True
-
-
-def _write_message(stream: BinaryIO, payload: dict[str, Any], *, framed: bool) -> None:
-    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    if framed:
-        header = f"Content-Length: {len(raw)}\r\n\r\n".encode("ascii")
-        stream.write(header + raw)
-    else:
-        stream.write(raw + b"\n")
-    stream.flush()
+# Общий JSON-RPC stdio транспорт вынесен в tools.mcp_stdio.
 
 
 class VaultMcpServer:
@@ -347,29 +310,9 @@ class VaultMcpServer:
 
 def run_mcp_server(vault_dir: Path | None = None) -> None:
     """Запускает stdio MCP-цикл, резервируя stdout строго под JSON-RPC."""
-    raw_in = sys.stdin.buffer
-    raw_out = sys.stdout.buffer
-    sys.stdout = sys.stderr
-    if hasattr(sys.stderr, "reconfigure"):
-        try:
-            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-
     client = VaultBridgeClient(vault_dir=vault_dir)
     server = VaultMcpServer(client)
-
-    while True:
-        try:
-            req, framed = _read_message(raw_in)
-        except Exception as exc:
-            print(f"[token_vault.mcp] malformed input: {exc}", file=sys.stderr)
-            break
-        if req is None:
-            break
-        resp = server.handle_request(req)
-        if resp is not None:
-            _write_message(raw_out, resp, framed=framed)
+    run_stdio_loop(server.handle_request, log_tag="token_vault.mcp")
 
 
 if __name__ == "__main__":

@@ -317,16 +317,17 @@ def set_calibration(body: CalibrationIn) -> TankIngestState:
 def accept_level(body: LevelIngest) -> IngestAck:
     station_id, tank_id = require_station_and_tank(body.station_id, body.tank_id)
     key = level_event_key(tank_id, body.recorded_at, body.source_event_id)
+    scoped_key = f"{tank_id}:{key}"
     changed = False
     with _lock:
         book = _book(station_id, tank_id)
-        if key in _seen_levels:
+        if scoped_key in _seen_levels:
             return ack_to_schema(
                 build_ingest_ack(
                     book,
                     message="duplicate",
                     duplicate=True,
-                    entity_id=book.level_ids.get(key) or _seen_levels.get(key),
+                    entity_id=book.level_ids.get(key) or _seen_levels.get(scoped_key),
                 )
             )
         heard_at = datetime.now(timezone.utc)
@@ -348,7 +349,7 @@ def accept_level(body: LevelIngest) -> IngestAck:
             ack = ack_to_schema(build_ingest_ack(book, message="level unchanged"))
         else:
             entity_id = uuid4()
-            _remember_seen(_seen_levels, key, entity_id)
+            _remember_seen(_seen_levels, scoped_key, entity_id)
             if len(book.level_ids) >= 2000:
                 book.level_ids.clear()
             book.level_ids[key] = entity_id
@@ -360,9 +361,10 @@ def accept_level(body: LevelIngest) -> IngestAck:
 
 def accept_dispense(body: DispenseIngest) -> IngestAck:
     key = dispense_event_key(body.dispenser_id, body.started_at, body.external_txn_id)
+    scoped_key = f"{body.station_id}:{key}"
     with _lock:
-        if key in _seen_dispenses:
-            dup_id = _seen_dispenses[key]
+        if scoped_key in _seen_dispenses:
+            dup_id = _seen_dispenses[scoped_key]
             if body.tank_id is None:
                 return IngestAck(accepted=True, message="duplicate", duplicate=True, entity_id=dup_id)
             return ack_to_schema(
@@ -374,7 +376,7 @@ def accept_dispense(body: DispenseIngest) -> IngestAck:
                 )
             )
         entity_id = uuid4()
-        _remember_seen(_seen_dispenses, key, entity_id)
+        _remember_seen(_seen_dispenses, scoped_key, entity_id)
         if body.tank_id is None:
             ack = IngestAck(accepted=True, message="dispense accepted", entity_id=entity_id)
         else:
@@ -470,19 +472,20 @@ def accept_levels_batch(items: list[LevelIngest]) -> LevelBatchAck:
 def accept_receipt(body: ReceiptIngest) -> IngestAck:
     station_id, tank_id = require_station_and_tank(body.station_id, body.tank_id)
     key = receipt_event_key(tank_id, body.recorded_at, body.source_event_id)
+    scoped_key = f"{tank_id}:{key}"
     with _lock:
         book = _book(station_id, tank_id)
-        if key in _seen_receipts:
+        if scoped_key in _seen_receipts:
             return ack_to_schema(
                 build_ingest_ack(
                     book,
                     message="duplicate",
                     duplicate=True,
-                    entity_id=_seen_receipts[key],
+                    entity_id=_seen_receipts[scoped_key],
                 )
             )
         entity_id = uuid4()
-        _remember_seen(_seen_receipts, key, entity_id)
+        _remember_seen(_seen_receipts, scoped_key, entity_id)
         apply_receipt_volume(book, body.volume_liters, at=body.recorded_at)
         _receipts_by_station.setdefault(station_id, []).append(
             (_utc_dt(body.recorded_at), float(body.volume_liters))

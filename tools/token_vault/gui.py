@@ -231,12 +231,15 @@ class ApprovalDialog(tk.Toplevel):
         info = ttk.Frame(frame)
         info.pack(fill="x", pady=(0, 10))
 
+        reason_display = " ".join((request.reason or "Не указана").splitlines())
+        if len(reason_display) > 360:
+            reason_display = reason_display[:357] + "..."
         rows = [
-            ("Клиент:", request.actor),
-            ("Токен / ключ:", request.secret_name),
+            ("Клиент:", request.actor[:64]),
+            ("Токен / ключ:", request.secret_name[:128]),
             ("Категория:", CATEGORY_LABELS.get(request.category, request.category or "—")),
-            ("Заправка:", request.station or "—"),
-            ("Причина:", request.reason or "Не указана"),
+            ("Заправка:", (request.station or "—")[:128]),
+            ("Причина:", reason_display),
         ]
         for idx, (lbl, val) in enumerate(rows):
             ttk.Label(info, text=lbl, font=("Segoe UI", 9, "bold")).grid(
@@ -352,6 +355,7 @@ class TokenVaultApp:
         self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
         self._closing = False
         self._open_dialogs: list[ApprovalDialog] = []
+        self._open_secret_dialogs: list[SecretDialog] = []
 
         self.approvals = ApprovalManager(
             prompt_callback=self._schedule_approval_dialog,
@@ -893,6 +897,7 @@ class TokenVaultApp:
             return True
 
         dlg = SecretDialog(self.root, on_save=on_save)
+        self._register_secret_dialog(dlg)
 
     def _edit_selected(self) -> None:
         name = self._selected_name()
@@ -935,6 +940,7 @@ class TokenVaultApp:
             return True
 
         dlg = SecretDialog(self.root, record=record, on_save=on_save)
+        self._register_secret_dialog(dlg)
 
     def _copy_selected(self) -> None:
         name = self._selected_name()
@@ -1064,6 +1070,19 @@ class TokenVaultApp:
             self.store.clear_audit()
             self._refresh_audit_tab()
 
+    def _register_secret_dialog(self, dlg: SecretDialog) -> None:
+        self._open_secret_dialogs = [d for d in self._open_secret_dialogs if d.winfo_exists()]
+        self._open_secret_dialogs.append(dlg)
+
+    def _close_all_secret_dialogs(self) -> None:
+        for dlg in list(self._open_secret_dialogs):
+            try:
+                if dlg.winfo_exists():
+                    dlg.destroy()
+            except Exception:
+                pass
+        self._open_secret_dialogs.clear()
+
     def _lock_vault(self) -> None:
         if self._clipboard_clear_job is not None:
             self.root.after_cancel(self._clipboard_clear_job)
@@ -1073,6 +1092,7 @@ class TokenVaultApp:
         self.store.lock(actor="gui")
         self.approvals.cancel_all_pending("deny")
         self._close_all_approval_dialogs()
+        self._close_all_secret_dialogs()
         self.approvals.revoke_all()
         self._show_unlock_screen()
 

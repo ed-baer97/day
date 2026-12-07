@@ -7,6 +7,10 @@ import { expireSession, readSession, type AdminSession } from "../session";
 
 const API_BASE = import.meta.env?.VITE_API_BASE ?? "/api/v1";
 
+function seg(value: string): string {
+  return encodeURIComponent(value);
+}
+
 export interface ShellyLink {
   host: string;
   online: boolean;
@@ -415,29 +419,29 @@ export const api = {
   },
   stations: () => getJson<CatalogStation[]>("/stations"),
   stationsOverview: () => getJson<AdminStationOverview[]>("/stations/overview"),
-  stationUsers: (stationId: string) => getJson<StationUser[]>("/stations/" + stationId + "/users"),
+  stationUsers: (stationId: string) => getJson<StationUser[]>(`/stations/${seg(stationId)}/users`),
   createStationUser: (stationId: string, body: { username: string; password: string }) =>
     sendJson<StationUser & { password: string; password_applied?: boolean }>(
       "POST",
-      `/stations/${stationId}/users`,
+      `/stations/${seg(stationId)}/users`,
       body
     ),
   detachStationUser: (stationId: string, username: string) =>
-    sendJson<void>("DELETE", `/stations/${stationId}/users/${encodeURIComponent(username)}`),
+    sendJson<void>("DELETE", `/stations/${seg(stationId)}/users/${seg(username)}`),
   owners: () => getJson<OwnerAccount[]>("/owners"),
   createOwner: (body: { username: string; password: string; station_ids: string[] }) =>
     sendJson<OwnerAccount & { password: string }>("POST", "/owners", body),
   updateOwner: (username: string, body: { station_ids?: string[]; password?: string }) =>
-    sendJson<OwnerAccount>("PATCH", `/owners/${encodeURIComponent(username)}`, body),
+    sendJson<OwnerAccount>("PATCH", `/owners/${seg(username)}`, body),
   deleteOwner: (username: string) =>
-    sendJson<void>("DELETE", `/owners/${encodeURIComponent(username)}`),
+    sendJson<void>("DELETE", `/owners/${seg(username)}`),
   cashiers: () => getJson<CashierAccount[]>("/cashiers"),
   stationCashiers: (stationId: string) =>
-    getJson<CashierAccount[]>(`/stations/${stationId}/cashiers`),
+    getJson<CashierAccount[]>(`/stations/${seg(stationId)}/cashiers`),
   createStationCashier: (stationId: string, body: { username: string; password: string }) =>
     sendJson<CashierAccount & { password: string }>(
       "POST",
-      `/stations/${stationId}/cashiers`,
+      `/stations/${seg(stationId)}/cashiers`,
       body
     ),
   updateStationCashier: (
@@ -447,39 +451,39 @@ export const api = {
   ) =>
     sendJson<CashierAccount>(
       "PATCH",
-      `/stations/${stationId}/cashiers/${encodeURIComponent(username)}`,
+      `/stations/${seg(stationId)}/cashiers/${seg(username)}`,
       body
     ),
   deleteStationCashier: (stationId: string, username: string) =>
     sendJson<void>(
       "DELETE",
-      `/stations/${stationId}/cashiers/${encodeURIComponent(username)}`
+      `/stations/${seg(stationId)}/cashiers/${seg(username)}`
     ),
   createStation: (body: StationDraft) => sendJson<CatalogStation>("POST", "/stations", body),
   updateStation: (id: string, body: Partial<StationDraft>) =>
-    sendJson<CatalogStation>("PATCH", `/stations/${id}`, body),
-  deleteStation: (id: string) => sendJson<void>("DELETE", `/stations/${id}`),
+    sendJson<CatalogStation>("PATCH", `/stations/${seg(id)}`, body),
+  deleteStation: (id: string) => sendJson<void>("DELETE", `/stations/${seg(id)}`),
   trucks: () => getJson<CatalogTruck[]>("/trucks"),
   createTruck: (body: TruckDraft) => sendJson<CatalogTruck>("POST", "/trucks", body),
   updateTruck: (id: string, body: Partial<TruckDraft>) =>
-    sendJson<CatalogTruck>("PATCH", `/trucks/${id}`, body),
-  deleteTruck: (id: string) => sendJson<void>("DELETE", `/trucks/${id}`),
-  tankDevices: (stationId: string) => getJson<TankDevice[]>(`/stations/${stationId}/devices`),
+    sendJson<CatalogTruck>("PATCH", `/trucks/${seg(id)}`, body),
+  deleteTruck: (id: string) => sendJson<void>("DELETE", `/trucks/${seg(id)}`),
+  tankDevices: (stationId: string) => getJson<TankDevice[]>(`/stations/${seg(stationId)}/devices`),
   createTankDevice: (stationId: string, body: { code: string; capacity_liters: number }) =>
-    sendJson<TankDevice>("POST", `/stations/${stationId}/devices`, body),
+    sendJson<TankDevice>("POST", `/stations/${seg(stationId)}/devices`, body),
   updateTankDevice: (
     stationId: string,
     tankId: string,
     body: { code: string; capacity_liters: number }
-  ) => sendJson<TankDevice>("PATCH", `/stations/${stationId}/devices/${tankId}`, body),
+  ) => sendJson<TankDevice>("PATCH", `/stations/${seg(stationId)}/devices/${seg(tankId)}`, body),
   deleteTankDevice: (stationId: string, tankId: string) =>
-    sendJson<void>("DELETE", `/stations/${stationId}/devices/${tankId}`),
+    sendJson<void>("DELETE", `/stations/${seg(stationId)}/devices/${seg(tankId)}`),
   rotateTankToken: (stationId: string, tankId: string) =>
-    sendJson<TankDevice>("POST", `/stations/${stationId}/devices/${tankId}/rotate-token`),
+    sendJson<TankDevice>("POST", `/stations/${seg(stationId)}/devices/${seg(tankId)}/rotate-token`),
   connectShelly: (stationId: string, tankId: string, host: string) =>
-    sendJson<TankDevice>("PUT", `/stations/${stationId}/devices/${tankId}/shelly`, { host }),
+    sendJson<TankDevice>("PUT", `/stations/${seg(stationId)}/devices/${seg(tankId)}/shelly`, { host }),
   disconnectShelly: (stationId: string, tankId: string) =>
-    sendJson<TankDevice>("DELETE", `/stations/${stationId}/devices/${tankId}/shelly`),
+    sendJson<TankDevice>("DELETE", `/stations/${seg(stationId)}/devices/${seg(tankId)}/shelly`),
   levelSeries: (args: { since: string; until: string; bucket: "hour" | "day"; offsetMinutes: number }) => {
     const params = new URLSearchParams();
     params.set("since", args.since);
@@ -493,32 +497,32 @@ export const api = {
     const query = since
       ? `?since=${encodeURIComponent(since)}&changes_only=true&limit=${cap}`
       : `?changes_only=true&limit=${Math.min(cap, 200)}`;
-    return getJson<LevelReading[]>(`/stations/${stationId}/devices/${tankId}/levels${query}`);
+    return getJson<LevelReading[]>(`/stations/${seg(stationId)}/devices/${seg(tankId)}/levels${query}`);
   },
   stationTankState: (stationId: string, tankId: string) =>
-    getJson<TankIngestState>(`/stations/${stationId}/devices/${tankId}/state`),
+    getJson<TankIngestState>(`/stations/${seg(stationId)}/devices/${seg(tankId)}/state`),
   stationDispenses: (stationId: string, since?: string, limit = 500, until?: string) => {
     const cap = Math.max(1, Math.min(limit, 5000));
     const params = new URLSearchParams();
     params.set("limit", String(cap));
     if (since) params.set("since", since);
     if (until) params.set("until", until);
-    return getJson<DispenseReading[]>(`/stations/${stationId}/dispenses?${params.toString()}`);
+    return getJson<DispenseReading[]>(`/stations/${seg(stationId)}/dispenses?${params.toString()}`);
   },
   stationShifts: (stationId: string, limit = 50) => {
     const cap = Math.max(1, Math.min(limit, 200));
-    return getJson<ShiftRecord[]>(`/stations/${stationId}/shifts?limit=${cap}`);
+    return getJson<ShiftRecord[]>(`/stations/${seg(stationId)}/shifts?limit=${cap}`);
   },
   currentShift: (stationId: string) =>
-    getJson<ShiftDetail | null>(`/stations/${stationId}/shifts/current`),
+    getJson<ShiftDetail | null>(`/stations/${seg(stationId)}/shifts/current`),
   shiftReport: (stationId: string, shiftId: string) =>
-    getJson<ShiftDetail>(`/stations/${stationId}/shifts/${shiftId}`),
+    getJson<ShiftDetail>(`/stations/${seg(stationId)}/shifts/${seg(shiftId)}`),
   openShift: (stationId: string, note?: string | null) =>
-    sendJson<ShiftDetail>("POST", `/stations/${stationId}/shifts/open`, note ? { note } : {}),
+    sendJson<ShiftDetail>("POST", `/stations/${seg(stationId)}/shifts/open`, note ? { note } : {}),
   closeShift: (stationId: string, shiftId: string, note?: string | null) =>
     sendJson<ShiftDetail>(
       "POST",
-      `/stations/${stationId}/shifts/${shiftId}/close`,
+      `/stations/${seg(stationId)}/shifts/${seg(shiftId)}/close`,
       note ? { note } : {}
     ),
   calibrateTank: (
@@ -575,7 +579,7 @@ export const api = {
     ),
   tankIngestState: (tankId: string, deviceToken?: string) =>
     getJson<TankIngestState>(
-      `/ingest/tanks/${tankId}`,
+      `/ingest/tanks/${seg(tankId)}`,
       deviceToken ? { "X-Device-Token": deviceToken } : undefined
     ),
   batches: () => getJson<BatchRecord[]>("/batches"),
@@ -588,7 +592,7 @@ export const api = {
     notes?: string;
   }) => sendJson<BatchRecord>("POST", "/batches", body),
   updateBatchStatus: (batchId: string, body: { status: string; note?: string }) =>
-    sendJson<BatchRecord>("PATCH", `/batches/${batchId}/status`, body),
+    sendJson<BatchRecord>("PATCH", `/batches/${seg(batchId)}/status`, body),
   addBatchEvent: (
     batchId: string,
     body: {
@@ -600,7 +604,7 @@ export const api = {
       volume_liters?: number;
       status?: string;
     }
-  ) => sendJson<BatchTrail>("POST", `/batches/${batchId}/events`, body),
+  ) => sendJson<BatchTrail>("POST", `/batches/${seg(batchId)}/events`, body),
   edgeFleet: () => getJson<EdgeFleetSummary>("/ingest/edge/fleet"),
   publishEdgeRelease: (
     body: EdgeReleaseManifest,
@@ -632,9 +636,9 @@ export const api = {
       body
     );
   },
-  station: (id: string) => getJson<StationDetail>(`/stations/${id}`),
+  station: (id: string) => getJson<StationDetail>(`/stations/${seg(id)}`),
   trailByCode: (code: string) =>
-    getJson<BatchTrail>(`/batches/by-code/${encodeURIComponent(code)}/trail`),
+    getJson<BatchTrail>(`/batches/by-code/${seg(code)}/trail`),
   events: (stationId?: string, unresolvedOnly = true) => {
     const params = new URLSearchParams();
     if (stationId) params.set("station_id", stationId);
@@ -643,7 +647,7 @@ export const api = {
     return getJson<DiscrepancyEvent[]>(`/events${q ? `?${q}` : ""}`);
   },
   resolveEvent: (eventId: string, note?: string) =>
-    sendJson<DiscrepancyEvent>("POST", `/events/${eventId}/resolve`, { note: note ?? null }),
+    sendJson<DiscrepancyEvent>("POST", `/events/${seg(eventId)}/resolve`, { note: note ?? null }),
   reconcileBalance: (body: {
     station_id: string;
     tank_id: string;
@@ -655,7 +659,7 @@ export const api = {
     actual_remainder_liters: number | null;
   }) => sendJson<BalanceSnapshot>("POST", "/balance/reconcile", body),
   stationSnapshots: (stationId: string) =>
-    getJson<BalanceSnapshot[]>(`/balance/stations/${stationId}/snapshots`),
+    getJson<BalanceSnapshot[]>(`/balance/stations/${seg(stationId)}/snapshots`),
   publicLevels: () => getJson<PublicStation[]>("/public/levels"),
   me: () => getJson<{ username: string; role: string; station_id: string | null; station_ids?: string[] }>("/auth/me"),
 };

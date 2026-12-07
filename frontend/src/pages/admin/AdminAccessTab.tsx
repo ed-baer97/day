@@ -9,17 +9,7 @@ import {
 import { messageOf } from "../../catalog";
 import ConfirmModal from "../../components/ConfirmModal";
 import { staleAfterLabel } from "../../policy";
-
-function generateRandomPassword(length = 10): string {
-  const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  let out = "";
-  for (let i = 0; i < length; i += 1) {
-    out += chars[bytes[i] % chars.length];
-  }
-  return out;
-}
+import { generateRandomPassword } from "../../utils/password";
 
 function maskToken(token: string): string {
   if (token.length <= 8) return "••••••••";
@@ -296,7 +286,7 @@ export default function AdminAccessTab({
             Пароль (не короче 6 символов)
             <div style={{ display: "flex", gap: 6 }}>
               <input
-                type="text"
+                type="password"
                 style={{ flex: 1, minWidth: 0 }}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -440,10 +430,11 @@ export default function AdminAccessTab({
                             }}
                           >
                             <input
-                              type="text"
+                              type="password"
                               value={resetPasswordValue}
                               onChange={(e) => setResetPasswordValue(e.target.value)}
                               placeholder="Новый пароль (≥ 6 симв.)"
+                              autoComplete="new-password"
                               minLength={6}
                               required
                             />

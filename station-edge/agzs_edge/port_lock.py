@@ -35,7 +35,17 @@ class ExclusivePortLock:
         if self._fh is not None:
             return
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        fh = self.lock_path.open("a+", encoding="utf-8")
+        if self.lock_path.is_symlink():
+            raise PortBusyError(f"Небезопасный lock-файл порта (симлинк): {self.lock_path}")
+        if os.name == "posix" and hasattr(os, "O_NOFOLLOW"):
+            flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+            try:
+                fd = os.open(self.lock_path, flags, 0o600)
+            except OSError as exc:
+                raise PortBusyError(f"Не удалось открыть lock-файл порта {self.port}: {exc}") from exc
+            fh = os.fdopen(fd, "r+", encoding="utf-8")
+        else:
+            fh = self.lock_path.open("a+", encoding="utf-8")
         try:
             fh.seek(0, os.SEEK_END)
             if fh.tell() == 0:

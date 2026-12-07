@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy import delete, inspect, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -301,32 +302,41 @@ def _upsert_node_pg(
     existing = db.get(EdgeNodeStatusRecord, code)
     resolved_id = _safe_pg_station_id(db, station_id)
     if existing is None:
-        db.add(
-            EdgeNodeStatusRecord(
-                station_code=code,
-                station_id=resolved_id,
-                current_version=current_version.strip(),
-                target_version=target_version,
-                channel=channel,
-                up_to_date=up_to_date,
-                outbox_pending=outbox_pending,
-                active_pumps=active_pumps,
-                update_status=update_status,
-                last_error=last_error,
-                last_seen_at=now,
+        nested = db.begin_nested()
+        try:
+            db.add(
+                EdgeNodeStatusRecord(
+                    station_code=code,
+                    station_id=resolved_id,
+                    current_version=current_version.strip(),
+                    target_version=target_version,
+                    channel=channel,
+                    up_to_date=up_to_date,
+                    outbox_pending=outbox_pending,
+                    active_pumps=active_pumps,
+                    update_status=update_status,
+                    last_error=last_error,
+                    last_seen_at=now,
+                )
             )
-        )
-    else:
-        existing.station_id = resolved_id if resolved_id is not None else existing.station_id
-        existing.current_version = current_version.strip()
-        existing.target_version = target_version
-        existing.channel = channel
-        existing.up_to_date = up_to_date
-        existing.outbox_pending = outbox_pending
-        existing.active_pumps = active_pumps
-        existing.update_status = update_status
-        existing.last_error = last_error
-        existing.last_seen_at = now
+            db.flush()
+            nested.commit()
+            return
+        except IntegrityError:
+            nested.rollback()
+            existing = db.get(EdgeNodeStatusRecord, code)
+            if existing is None:
+                raise
+    existing.station_id = resolved_id if resolved_id is not None else existing.station_id
+    existing.current_version = current_version.strip()
+    existing.target_version = target_version
+    existing.channel = channel
+    existing.up_to_date = up_to_date
+    existing.outbox_pending = outbox_pending
+    existing.active_pumps = active_pumps
+    existing.update_status = update_status
+    existing.last_error = last_error
+    existing.last_seen_at = now
 
 
 def _upsert_node_memory(

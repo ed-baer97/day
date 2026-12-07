@@ -250,6 +250,12 @@ def verify_frame_checksum(frame: bytes, layout: FrameLayout | None = None) -> bo
     return received == compute_bcc(body, cfg.checksum_mode)
 
 
+def _assert_printable_ascii(text: str, field_name: str) -> bytes:
+    if any(ord(ch) < 0x20 or ord(ch) > 0x7E for ch in text):
+        raise ValueError(f"Поле {field_name} содержит недопустимые управляющие или не-ASCII символы")
+    return text.encode("ascii")
+
+
 def _format_six_field(value: int | str, field_name: str) -> bytes:
     if isinstance(value, int) and not isinstance(value, bool):
         if value < 0 or value > 999_999:
@@ -260,7 +266,7 @@ def _format_six_field(value: int | str, field_name: str) -> bytes:
         text = text.zfill(6)
     if len(text) != 6:
         raise ValueError(f"Поле {field_name} должно состоять ровно из 6 ASCII-символов, получено: {value!r}")
-    return text.encode("ascii")
+    return _assert_printable_ascii(text, field_name)
 
 
 def build_command_frame(
@@ -288,8 +294,8 @@ def build_command_frame(
         + bytes([command_ascii, STX])
         + _format_six_field(price_digits, "Price")
         + _format_six_field(volume_digits, "Volume")
-        + status_ascii.encode("ascii")
-        + sost_ascii.encode("ascii")
+        + _assert_printable_ascii(status_ascii, "status_ascii")
+        + _assert_printable_ascii(sost_ascii, "sost_ascii")
         + bytes([ETX])
     )
     mode = "xor" if checksum_mode == "any" else checksum_mode

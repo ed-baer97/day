@@ -20,6 +20,12 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from tools.mcp_stdio import (  # noqa: E402
+    MAX_MESSAGE_BYTES as _MAX_MESSAGE_BYTES,  # noqa: F401
+    read_message as _read_message,  # noqa: F401
+    run_stdio_loop,
+    write_message as _write_message_kw,
+)
 from tools.project_rag import __version__  # noqa: E402
 from tools.project_rag.config import RagConfig  # noqa: E402
 from tools.project_rag.engine import RagEngine  # noqa: E402
@@ -131,57 +137,16 @@ _TOOLS: list[dict[str, Any]] = [
 ]
 
 
-_MAX_MESSAGE_BYTES = 10_000_000
-
-
-def _read_message(stream: BinaryIO) -> tuple[dict[str, Any] | None, bool]:
-    """Read one JSON-RPC message (supports both newline-delimited JSON and Content-Length)."""
-    while True:
-        raw_line = stream.readline()
-        if not raw_line:
-            return None, False
-        stripped = raw_line.strip()
-        if not stripped:
-            continue
-        if not stripped.startswith(b"{"):
-            headers: dict[str, str] = {}
-            line = stripped
-            while line:
-                if b":" in line:
-                    k, v = line.decode("ascii", errors="replace").split(":", 1)
-                    headers[k.strip().lower()] = v.strip()
-                next_line = stream.readline()
-                if not next_line:
-                    return None, True
-                line = next_line.strip()
-            raw_len = headers.get("content-length", "")
-            try:
-                length = int(raw_len)
-            except ValueError as exc:
-                raise ValueError(f"Invalid Content-Length header: {raw_len!r}") from exc
-            if length <= 0 or length > _MAX_MESSAGE_BYTES:
-                raise ValueError(f"Content-Length out of range: {length}")
-            chunks: list[bytes] = []
-            remaining = length
-            while remaining > 0:
-                chunk = stream.read(remaining)
-                if not chunk:
-                    return None, True
-                chunks.append(chunk)
-                remaining -= len(chunk)
-            body = b"".join(chunks)
-            return json.loads(body.decode("utf-8")), True
-        return json.loads(stripped.decode("utf-8")), False
-
-
 def _write_message(stream: BinaryIO, payload: dict[str, Any], framed: bool) -> None:
-    encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    if framed:
-        header = f"Content-Length: {len(encoded)}\r\n\r\n".encode("ascii")
-        stream.write(header + encoded)
-    else:
-        stream.write(encoded + b"\n")
-    stream.flush()
+    _write_message_kw(stream, payload, framed=framed)
+
+
+def _safe_fence(text: str) -> str:
+    """Подбирает длину кодового блока так, чтобы содержимое файла не могло разорвать разметку."""
+    fence_len = 3
+    while "`" * fence_len in text:
+        fence_len += 1
+    return "`" * fence_len
 
 
 def _format_tool_result(name: str, data: dict[str, Any]) -> str:
@@ -189,9 +154,11 @@ def _format_tool_result(name: str, data: dict[str, Any]) -> str:
         lines = [f"Found {data['count']} results (model: {data['model_id']}):"]
         for i, r in enumerate(data["results"], start=1):
             sym = f" | {r['symbol_name']}" if r["symbol_name"] else ""
+            snippet = str(r["snippet"])
+            fence = _safe_fence(snippet)
             lines.append(
                 f"\n### {i}. `{r['rel_path']}:{r['start_line']}-{r['end_line']}`{sym} ({r['subsystem']}, score={r['score']})\n"
-                f"**Summary:** {r['summary']}\n```\n{r['snippet']}\n```"
+                f"**Summary:** {r['summary']}\n{fence}\n{snippet}\n{fence}"
             )
         return "\n".join(lines)
     return json.dumps(data, ensure_ascii=False, indent=2)
@@ -204,9 +171,16 @@ class McpServer:
         self.engine = engine
 
     def handle_request(self, req: dict[str, Any]) -> dict[str, Any] | None:
+        if not isinstance(req, dict):
+            return {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32600, "message": "Invalid Request"},
+            }
         method = req.get("method")
         req_id = req.get("id")
-        params = req.get("params") or {}
+        raw_params = req.get("params")
+        params = raw_params if isinstance(raw_params, dict) else {}
 
         # Notifications have no id and require no response
         if req_id is None:
@@ -237,8 +211,21 @@ class McpServer:
                 return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": _TOOLS}}
 
             if method == "tools/call":
-                tool_name = params.get("name", "")
-                args = params.get("arguments") or {}
+                tool_name = str(params.get("name", ""))
+                raw_args = params.get("arguments")
+                if raw_args is None:
+                    args: dict[str, Any] = {}
+                elif isinstance(raw_args, dict):
+                    args = raw_args
+                else:
+                    return {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "content": [{"type": "text", "text": "Tool arguments must be a JSON object"}],
+                            "isError": True,
+                        },
+                    }
                 try:
                     data = self._call_tool(tool_name, args)
                     text = _format_tool_result(tool_name, data)
@@ -273,26 +260,41 @@ class McpServer:
                 "error": {"code": -32603, "message": str(exc)},
             }
 
+    @staticmethod
+    def _require_str(args: dict[str, Any], key: str) -> str:
+        val = args.get(key)
+        if not isinstance(val, str) or not val.strip():
+            raise ValueError(f"Parameter '{key}' must be a non-empty string")
+        return val
+
+    @staticmethod
+    def _clamp_int(args: dict[str, Any], key: str, default: int, lo: int, hi: int) -> int:
+        raw = args.get(key, default)
+        if isinstance(raw, bool):
+            raise ValueError(f"Parameter '{key}' must be an integer")
+        val = int(raw)
+        return max(lo, min(hi, val))
+
     def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "rag_search":
             raw_kinds = args.get("kinds")
             parsed_kinds = [str(k) for k in raw_kinds] if isinstance(raw_kinds, list) and raw_kinds else None
             return self.engine.search(
-                query=str(args["query"]),
+                query=self._require_str(args, "query"),
                 subsystem=args.get("subsystem"),
                 kinds=parsed_kinds,
                 include_tests=bool(args.get("include_tests", False)),
                 code_only=bool(args.get("code_only", False)),
                 docs_only=bool(args.get("docs_only", False)),
-                max_per_file=int(args.get("max_per_file", 2)),
-                top_k=int(args.get("top_k", 8)),
+                max_per_file=self._clamp_int(args, "max_per_file", 2, 1, 10),
+                top_k=self._clamp_int(args, "top_k", 8, 1, 25),
                 refresh_embeddings=False,
             )
         if name == "rag_symbol":
             return self.engine.find_symbol(
-                name=str(args["name"]),
+                name=self._require_str(args, "name"),
                 subsystem=args.get("subsystem"),
-                limit=int(args.get("limit", 10)),
+                limit=self._clamp_int(args, "limit", 10, 1, 30),
                 refresh_embeddings=False,
             )
         if name == "rag_map":
@@ -302,8 +304,8 @@ class McpServer:
             )
         if name == "rag_related":
             return self.engine.related_files(
-                rel_path=str(args["rel_path"]),
-                top_k=int(args.get("top_k", 6)),
+                rel_path=self._require_str(args, "rel_path"),
+                top_k=self._clamp_int(args, "top_k", 6, 1, 20),
                 refresh_embeddings=False,
             )
         if name == "rag_status":
@@ -315,48 +317,10 @@ class McpServer:
 
 def run_mcp_server(root_dir: Path | None = None) -> None:
     """Run the stdio MCP loop, reserving raw stdout exclusively for JSON-RPC."""
-    raw_in = sys.stdin.buffer
-    orig_fd = os.dup(1)
-    os.dup2(2, 1)
-    raw_out = os.fdopen(orig_fd, "wb", buffering=0)
-    # Redirect Python sys.stdout to sys.stderr so stray prints never break JSON-RPC
-    sys.stdout = sys.stderr
-    if hasattr(sys.stderr, "reconfigure"):
-        try:
-            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-
     config = RagConfig.from_env(root_dir=root_dir)
     engine = RagEngine(config=config)
     server = McpServer(engine)
-
-    try:
-        while True:
-            try:
-                req, framed = _read_message(raw_in)
-            except (json.JSONDecodeError, ValueError, UnicodeDecodeError) as exc:
-                print(f"[project_rag.mcp] malformed input: {exc}", file=sys.stderr)
-                _write_message(
-                    raw_out,
-                    {
-                        "jsonrpc": "2.0",
-                        "id": None,
-                        "error": {"code": -32700, "message": f"Parse error: {exc}"},
-                    },
-                    framed=True,
-                )
-                continue
-            except Exception as exc:
-                print(f"[project_rag.mcp] stream error: {exc}", file=sys.stderr)
-                break
-            if req is None:
-                break
-            resp = server.handle_request(req)
-            if resp is not None:
-                _write_message(raw_out, resp, framed=framed)
-    finally:
-        raw_out.close()
+    run_stdio_loop(server.handle_request, log_tag="project_rag.mcp")
 
 
 if __name__ == "__main__":
