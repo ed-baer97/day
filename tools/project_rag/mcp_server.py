@@ -23,6 +23,7 @@ if str(_REPO_ROOT) not in sys.path:
 from tools.mcp_stdio import (  # noqa: E402
     MAX_MESSAGE_BYTES as _MAX_MESSAGE_BYTES,  # noqa: F401
     read_message as _read_message,  # noqa: F401
+    reserve_stdio_stdout,
     run_stdio_loop,
     write_message as _write_message_kw,
 )
@@ -270,6 +271,8 @@ class McpServer:
     @staticmethod
     def _clamp_int(args: dict[str, Any], key: str, default: int, lo: int, hi: int) -> int:
         raw = args.get(key, default)
+        if raw is None:
+            return default
         if isinstance(raw, bool):
             raise ValueError(f"Parameter '{key}' must be an integer")
         val = int(raw)
@@ -317,10 +320,12 @@ class McpServer:
 
 def run_mcp_server(root_dir: Path | None = None) -> None:
     """Run the stdio MCP loop, reserving raw stdout exclusively for JSON-RPC."""
-    config = RagConfig.from_env(root_dir=root_dir)
-    engine = RagEngine(config=config)
-    server = McpServer(engine)
-    run_stdio_loop(server.handle_request, log_tag="project_rag.mcp")
+    # Перенаправляем OS fd 1 ДО инициализации RagEngine/fastembed, чтобы стартовые логи не попали в stdout.
+    with reserve_stdio_stdout() as raw_out:
+        config = RagConfig.from_env(root_dir=root_dir)
+        engine = RagEngine(config=config)
+        server = McpServer(engine)
+        run_stdio_loop(server.handle_request, log_tag="project_rag.mcp", raw_out=raw_out)
 
 
 if __name__ == "__main__":

@@ -32,13 +32,29 @@ export class ErrorBoundary extends Component<Props, State> {
             <p className="dash-muted">
               {this.state.error.message || "Непредвиденный сбой отображения."}
             </p>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => window.location.reload()}
-            >
-              Перезагрузить страницу
-            </button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => window.location.reload()}
+              >
+                Перезагрузить страницу
+              </button>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => {
+                  try {
+                    sessionStorage.clear();
+                  } catch {
+                    /* ignore */
+                  }
+                  window.location.href = "/";
+                }}
+              >
+                Сбросить сессию
+              </button>
+            </div>
           </div>
         </div>
       );

@@ -593,8 +593,19 @@ class VaultStore:
             raw_val = val.strip()
             if raw_val.startswith(('"', "'")):
                 quote = raw_val[0]
-                end_idx = raw_val.find(quote, 1)
-                parsed_val = raw_val[1:end_idx] if end_idx > 0 else raw_val[1:]
+                chars: list[str] = []
+                idx = 1
+                while idx < len(raw_val):
+                    ch = raw_val[idx]
+                    if quote == '"' and ch == "\\" and idx + 1 < len(raw_val) and raw_val[idx + 1] in ('"', "\\"):
+                        chars.append(raw_val[idx + 1])
+                        idx += 2
+                        continue
+                    if ch == quote:
+                        break
+                    chars.append(ch)
+                    idx += 1
+                parsed_val = "".join(chars)
             else:
                 parsed_val = raw_val.split(" #", 1)[0].split("\t#", 1)[0].strip()
             if not key or not parsed_val or parsed_val == "change-me":

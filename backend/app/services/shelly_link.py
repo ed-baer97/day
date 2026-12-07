@@ -39,7 +39,17 @@ _HOST = re.compile(
     r"(?::\d{1,5})?$"
 )
 
-_FORBIDDEN_HOSTS = {"localhost", "local", "metadata", "metadata.google.internal", "db", "api", "postgres", "redis"}
+_FORBIDDEN_HOSTS = {
+    "localhost",
+    "local",
+    "metadata",
+    "metadata.google.internal",
+    "db",
+    "api",
+    "web",
+    "postgres",
+    "redis",
+}
 
 _lock = threading.Lock()
 _gate = threading.Lock()
@@ -99,7 +109,7 @@ def normalize_host(raw: str) -> str:
     if lowered in _FORBIDDEN_HOSTS or lowered.endswith(".internal") or lowered.endswith(".localhost"):
         raise ValidationError("недопустимый внутренний или служебный адрес Shelly")
 
-    if text_ip.isdigit():
+    if text_ip.isdigit() or lowered.startswith("0x") or re.fullmatch(r"(?:\d+\.){1,2}\d+", text_ip):
         raise ValidationError("укажите IP-адрес Shelly, например 192.168.0.104")
 
     if re.fullmatch(r"(?:\d+\.){3}\d+", text_ip):

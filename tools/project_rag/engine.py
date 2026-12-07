@@ -434,6 +434,7 @@ class RagEngine:
             return self.index(
                 force=False,
                 reembed_stale=embed and check_model and same_model,
+                skip_if_locked=True,
                 embed=embed,
             )
         return None

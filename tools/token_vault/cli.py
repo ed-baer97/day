@@ -91,6 +91,9 @@ def main(argv: list[str] | None = None) -> int:
             res = client.get_secret(name=args.name, reason=args.reason, actor="cli")
             print(json.dumps(res, ensure_ascii=False, indent=2))
         elif cmd == "set":
+            if args.value_stdin and args.value is not None:
+                print("Ошибка: не передавайте одновременно позиционный value и --value-stdin", file=sys.stderr)
+                return 1
             if args.value_stdin:
                 secret_value = sys.stdin.read().rstrip("\r\n")
             elif args.value is not None:
@@ -101,7 +104,11 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 secret_value = args.value
             else:
-                secret_value = getpass.getpass("Значение секрета: ")
+                try:
+                    secret_value = getpass.getpass("Значение секрета: ")
+                except (EOFError, KeyboardInterrupt):
+                    print("Ошибка: ввод секрета отменён", file=sys.stderr)
+                    return 1
             if not secret_value:
                 print("Ошибка: значение секрета не может быть пустым", file=sys.stderr)
                 return 1

@@ -15,7 +15,7 @@ Environment=PYTHONUNBUFFERED=1
 # Fail-closed для боевого парка: если флаг не переопределён в .env, без ключа обновление отклоняется
 Environment=AGZS_REQUIRE_RELEASE_SIGNATURE=1
 ExecStart=/opt/station-edge/.venv/bin/python -m agzs_edge --env-file /opt/station-edge/.env update --wait-idle-sec 180 --restart-marker /var/lib/station-edge/restart_required
-ExecStartPost=+/bin/sh -c 'if [ -f /var/lib/station-edge/restart_required ]; then rm -f /var/lib/station-edge/restart_required && systemctl restart station-edge.service station-edge-monitor.service; fi'
+ExecStartPost=+/bin/sh -c 'if [ ! -L /var/lib/station-edge/restart_required ] && [ -f /var/lib/station-edge/restart_required ]; then rm -f /var/lib/station-edge/restart_required && systemctl restart station-edge.service station-edge-monitor.service; fi'
 StandardOutput=journal
 StandardError=journal
 TimeoutStartSec=360

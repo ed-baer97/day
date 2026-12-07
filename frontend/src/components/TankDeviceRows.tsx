@@ -83,6 +83,8 @@ export default function TankDeviceRows({
   useEffect(() => {
     let alive = true;
     shellyFresh.current = {};
+    setRevealedTokens({});
+    setCopied(null);
     setLoading(true);
     setError(null);
     api
@@ -761,8 +763,8 @@ export default function TankDeviceRows({
                   X-Device-Token:{" "}
                   {revealedTokens[row.id]
                     ? row.token
-                    : row.token.length > 10
-                      ? `${row.token.slice(0, 6)}••••••${row.token.slice(-4)}`
+                    : row.token.length > 8
+                      ? `••••••••${row.token.slice(-6)}`
                       : "••••••••"}
                 </code>
                 <button

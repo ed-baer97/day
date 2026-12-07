@@ -373,26 +373,29 @@ def download_release_artifact(
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     if dest_path.is_symlink():
         raise ValueError(f"Целевой путь артефакта не может быть симлинком: {dest_path}")
-    fd, tmp_name = tempfile.mkstemp(prefix=".dl_", suffix=".part", dir=str(dest_path.parent))
-    tmp_path = Path(tmp_name)
     headers: dict[str, str] = {}
     if device_token:
         headers["X-Device-Token"] = device_token
     req = urllib.request.Request(url=safe_url, headers=headers, method="GET")
     opener = urllib.request.build_opener(_SameOriginRedirectHandler(origin))
     total_written = 0
+    tmp_path: Path | None = None
     try:
-        with opener.open(req, timeout=timeout_sec) as resp, os.fdopen(fd, "wb") as fh:
-            while chunk := resp.read(65_536):
-                total_written += len(chunk)
-                if total_written > _MAX_ARTIFACT_BYTES:
-                    raise ValueError(
-                        f"Размер артефакта превысил допустимый лимит ({_MAX_ARTIFACT_BYTES} байт)"
-                    )
-                fh.write(chunk)
+        with opener.open(req, timeout=timeout_sec) as resp:
+            fd, tmp_name = tempfile.mkstemp(prefix=".dl_", suffix=".part", dir=str(dest_path.parent))
+            tmp_path = Path(tmp_name)
+            with os.fdopen(fd, "wb") as fh:
+                while chunk := resp.read(65_536):
+                    total_written += len(chunk)
+                    if total_written > _MAX_ARTIFACT_BYTES:
+                        raise ValueError(
+                            f"Размер артефакта превысил допустимый лимит ({_MAX_ARTIFACT_BYTES} байт)"
+                        )
+                    fh.write(chunk)
         tmp_path.replace(dest_path)
     except Exception:
-        tmp_path.unlink(missing_ok=True)
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         raise
     return dest_path
 
@@ -544,10 +547,32 @@ class EdgeUpdater:
         except OSError:
             return False
 
+    def _verify_saved_wheel_sha(self, candidate: Path) -> bool:
+        sidecar = candidate.with_suffix(candidate.suffix + ".sha256")
+        if sidecar.is_file() and not sidecar.is_symlink():
+            expected_sha = sidecar.read_text(encoding="utf-8").strip().lower()
+            if expected_sha and not verify_sha256(candidate, expected_sha):
+                logger.warning("SHA-256 wheel %s не совпадает с sidecar — откат отклонён", candidate)
+                return False
+        sha_ptr = self._pointer_sha_path()
+        ptr = self._pointer_path()
+        if (
+            sha_ptr.is_file()
+            and not sha_ptr.is_symlink()
+            and ptr.is_file()
+            and not ptr.is_symlink()
+            and Path(ptr.read_text(encoding="utf-8").strip()).resolve() == candidate.resolve()
+        ):
+            expected_sha = sha_ptr.read_text(encoding="utf-8").strip().lower()
+            if expected_sha and not verify_sha256(candidate, expected_sha):
+                logger.warning("SHA-256 предыдущего wheel %s не совпадает — откат отклонён", candidate)
+                return False
+        return True
+
     def _read_previous_wheel(self, *, fallback_path: str = "") -> Path | None:
         if fallback_path:
             fb = Path(fallback_path)
-            if self._is_contained_wheel(fb):
+            if self._is_contained_wheel(fb) and self._verify_saved_wheel_sha(fb):
                 return fb
         ptr = self._pointer_path()
         if not ptr.is_file() or ptr.is_symlink():
@@ -558,21 +583,32 @@ class EdgeUpdater:
         candidate = Path(raw)
         if not self._is_contained_wheel(candidate):
             return None
-        sha_ptr = self._pointer_sha_path()
-        if sha_ptr.is_file() and not sha_ptr.is_symlink():
-            expected_sha = sha_ptr.read_text(encoding="utf-8").strip().lower()
-            if expected_sha and not verify_sha256(candidate, expected_sha):
-                logger.warning("SHA-256 предыдущего wheel %s не совпадает — откат отклонён", candidate)
-                return None
+        if not self._verify_saved_wheel_sha(candidate):
+            return None
         return candidate
+
+    @staticmethod
+    def _atomic_write_text(path: Path, text: str) -> None:
+        if path.is_symlink():
+            raise ValueError(f"Недопустимый симлинк: {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=".ptr_", suffix=".tmp", dir=str(path.parent))
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            tmp_path.replace(path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
 
     def _save_current_wheel(self, wheel_path: Path) -> None:
         if not self._is_contained_wheel(wheel_path):
             return
-        ptr = self._pointer_path()
-        ptr.parent.mkdir(parents=True, exist_ok=True)
-        ptr.write_text(str(wheel_path), encoding="utf-8")
-        self._pointer_sha_path().write_text(compute_sha256(wheel_path), encoding="utf-8")
+        digest = compute_sha256(wheel_path)
+        self._atomic_write_text(self._pointer_path(), str(wheel_path))
+        self._atomic_write_text(self._pointer_sha_path(), digest)
+        self._atomic_write_text(wheel_path.with_suffix(wheel_path.suffix + ".sha256"), digest)
 
     def _write_restart_marker(self) -> None:
         if self.restart_marker_path is None:

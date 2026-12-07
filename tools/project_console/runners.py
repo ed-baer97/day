@@ -141,7 +141,7 @@ def default_check_presets() -> dict[str, CommandPreset]:
             id="ruff_check",
             title="Линтер Python (ruff)",
             description="Проверка стиля и импортов в backend, station-edge и tools",
-            cmd=(py, "-m", "ruff", "check", "backend", "station-edge", "tools/project_rag", "tools/token_vault", "tools/project_console"),
+            cmd=(py, "-m", "ruff", "check", "backend", "station-edge", "tools/mcp_stdio.py", "tools/project_rag", "tools/token_vault", "tools/project_console"),
             cwd_rel=".",
         ),
         "frontend_build": CommandPreset(

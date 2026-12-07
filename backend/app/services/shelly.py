@@ -145,6 +145,8 @@ def _assert_safe_resolved_host(host: str) -> None:
             ip_obj = ipaddress.ip_address(ip_str)
         except ValueError as exc:
             raise ShellyError("недопустимый адрес Shelly") from exc
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
         if (
             ip_obj.is_loopback
             or ip_obj.is_unspecified
@@ -179,11 +181,14 @@ class HttpShelly:
                     raise ShellyError("слишком большой ответ Shelly")
                 raw = raw_bytes.decode()
         except urllib.error.HTTPError as error:
-            if error.code == 401:
-                raise ShellyError("на Shelly включён пароль") from error
-            if 300 <= error.code < 400:
-                raise ShellyError("редиректы Shelly запрещены") from error
-            raw = error.read(_MAX_SHELLY_RESPONSE_BYTES).decode(errors="replace")
+            try:
+                if error.code == 401:
+                    raise ShellyError("на Shelly включён пароль") from error
+                if 300 <= error.code < 400:
+                    raise ShellyError("редиректы Shelly запрещены") from error
+                raw = error.read(_MAX_SHELLY_RESPONSE_BYTES).decode(errors="replace")
+            finally:
+                error.close()
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise ShellyError("нет связи с Shelly") from error
         try:

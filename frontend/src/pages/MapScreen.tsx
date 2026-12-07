@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import type { CatalogStation, CatalogTruck } from "../api/client";
 import MapPopup from "../components/MapPopup";
-import MapView from "../components/MapView";
 import { liters, percentLabel, phaseLabel, REGIONS, stationRegion } from "../format";
+
+const MapView = lazy(() => import("../components/MapView"));
 import type { NetworkStats } from "../layout/Topbar";
 import { isLowFill, type LiveLevel, sensorLabel } from "../liveLevels";
 import type { MapPoint } from "../types";
@@ -78,15 +79,17 @@ export default function MapScreen({
   return (
     <main className="page land">
       <div className="map-stage">
-        <MapView
-          points={mapPoints}
-          selectedId={selection?.id}
-          onSelect={(point) => {
-            if (point.kind === "truck" || point.kind === "station") {
-              onSelect({ kind: point.kind, id: point.id });
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <MapView
+            points={mapPoints}
+            selectedId={selection?.id}
+            onSelect={(point) => {
+              if (point.kind === "truck" || point.kind === "station") {
+                onSelect({ kind: point.kind, id: point.id });
+              }
+            }}
+          />
+        </Suspense>
       </div>
       <aside className={`map-nav-drawer${mapHudOpen ? " open" : " collapsed"}`}>
         <div className="map-nav-header">

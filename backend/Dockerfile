@@ -13,7 +13,8 @@ COPY alembic.ini .
 COPY alembic ./alembic
 
 RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin appuser \
-    && chown -R appuser:appuser /app
+    && mkdir -p /data \
+    && chown -R appuser:appuser /app /data
 
 USER appuser
 

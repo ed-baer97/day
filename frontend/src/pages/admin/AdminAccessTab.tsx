@@ -38,6 +38,7 @@ export default function AdminAccessTab({
   // Создание нового владельца
   const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [newStationIds, setNewStationIds] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [ownerFormError, setOwnerFormError] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export default function AdminAccessTab({
   const [editStationIds, setEditStationIds] = useState<string[]>([]);
   const [resetPasswordFor, setResetPasswordFor] = useState<string | null>(null);
   const [resetPasswordValue, setResetPasswordValue] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [ownerActionBusy, setOwnerActionBusy] = useState(false);
   const [deleteOwnerTarget, setDeleteOwnerTarget] = useState<OwnerAccount | null>(null);
 
@@ -286,7 +288,7 @@ export default function AdminAccessTab({
             Пароль (не короче 6 символов)
             <div style={{ display: "flex", gap: 6 }}>
               <input
-                type="password"
+                type={showNewPassword ? "text" : "password"}
                 style={{ flex: 1, minWidth: 0 }}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -297,7 +299,17 @@ export default function AdminAccessTab({
               <button
                 type="button"
                 className="btn secondary small"
-                onClick={() => setNewPassword(generateRandomPassword())}
+                onClick={() => setShowNewPassword((v) => !v)}
+              >
+                {showNewPassword ? "Скрыть" : "Показать"}
+              </button>
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => {
+                  setNewPassword(generateRandomPassword());
+                  setShowNewPassword(true);
+                }}
               >
                 Сгенерировать
               </button>
@@ -430,7 +442,7 @@ export default function AdminAccessTab({
                             }}
                           >
                             <input
-                              type="password"
+                              type={showResetPassword ? "text" : "password"}
                               value={resetPasswordValue}
                               onChange={(e) => setResetPasswordValue(e.target.value)}
                               placeholder="Новый пароль (≥ 6 симв.)"
@@ -441,7 +453,17 @@ export default function AdminAccessTab({
                             <button
                               type="button"
                               className="btn secondary small"
-                              onClick={() => setResetPasswordValue(generateRandomPassword())}
+                              onClick={() => setShowResetPassword((v) => !v)}
+                            >
+                              {showResetPassword ? "Скрыть" : "Показать"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn secondary small"
+                              onClick={() => {
+                                setResetPasswordValue(generateRandomPassword());
+                                setShowResetPassword(true);
+                              }}
                             >
                               Сгенерировать
                             </button>

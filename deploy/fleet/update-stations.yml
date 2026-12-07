@@ -252,6 +252,17 @@
               Перенос station_edge.db оборвался. station-edge снова запущена,
               AGZS_DB_PATH указывает на {{ edge_db_rescue_path.stdout }}.
 
+    - name: Сформировать несекретный monitor.env для read-only киоска tty1
+      ansible.builtin.shell: |
+        set -euo pipefail
+        umask 022
+        grep -E '^(AGZS_STATION_CODE|AGZS_DB_PATH|AGZS_PUMP_ADDRESSES|AGZS_SHIFT_START_HOUR|AGZS_SHIFT_HOURS|AGZS_CURRENCY_SYMBOL|AGZS_MONITOR_REFRESH_SEC)=' "{{ edge_dir }}/.env" > "{{ edge_dir }}/monitor.env.tmp" || true
+        mv -f "{{ edge_dir }}/monitor.env.tmp" "{{ edge_dir }}/monitor.env"
+        chmod 0644 "{{ edge_dir }}/monitor.env"
+      args:
+        executable: /bin/bash
+      changed_when: false
+
     - name: Перезапустить монитор, если юнит сменился, а БД уже была на месте
       ansible.builtin.systemd:
         name: station-edge-monitor.service
@@ -275,8 +286,9 @@
     - name: Безопасно обновить станцию (ожидание окончания активного налива до 180 сек)
       ansible.builtin.command:
         cmd: >-
-          {{ edge_venv_python }} -m agzs_edge update
+          {{ edge_venv_python }} -m agzs_edge
           --env-file "{{ edge_dir }}/.env"
+          update
           --wait-idle-sec 180
           --restart-marker "{{ edge_state_dir }}/restart_required"
         chdir: "{{ edge_state_dir }}"

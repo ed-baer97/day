@@ -23,6 +23,7 @@ export default function StationCashiersCard({
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [targetStationId, setTargetStationId] = useState(stationId ?? stations[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [issuedSecret, setIssuedSecret] = useState<{
@@ -33,6 +34,7 @@ export default function StationCashiersCard({
 
   const [resetTarget, setResetTarget] = useState<CashierAccount | null>(null);
   const [resetPassword, setResetPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
   const [reassignStationId, setReassignStationId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<CashierAccount | null>(null);
 
@@ -256,7 +258,7 @@ export default function StationCashiersCard({
             Пароль (не менее 6 символов)
             <div style={{ display: "flex", gap: 6 }}>
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 style={{ flex: 1, minWidth: 0 }}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -267,7 +269,17 @@ export default function StationCashiersCard({
               <button
                 type="button"
                 className="btn secondary small"
-                onClick={() => setPassword(generateRandomPassword())}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? "Скрыть" : "Показать"}
+              </button>
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => {
+                  setPassword(generateRandomPassword());
+                  setShowPassword(true);
+                }}
               >
                 Сгенерировать
               </button>
@@ -329,7 +341,7 @@ export default function StationCashiersCard({
                             </select>
                           ) : null}
                           <input
-                            type="password"
+                            type={showResetPassword ? "text" : "password"}
                             value={resetPassword}
                             onChange={(e) => setResetPassword(e.target.value)}
                             placeholder="Новый пароль (опционально, ≥ 6)"
@@ -339,7 +351,17 @@ export default function StationCashiersCard({
                           <button
                             type="button"
                             className="btn secondary small"
-                            onClick={() => setResetPassword(generateRandomPassword())}
+                            onClick={() => setShowResetPassword((v) => !v)}
+                          >
+                            {showResetPassword ? "Скрыть" : "Показать"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn secondary small"
+                            onClick={() => {
+                              setResetPassword(generateRandomPassword());
+                              setShowResetPassword(true);
+                            }}
                           >
                             Сгенерировать
                           </button>

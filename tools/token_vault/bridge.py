@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -246,12 +247,20 @@ def bridge_info_path(vault_dir: Path | None = None) -> Path:
     return base / "bridge.json"
 
 
-def _clean_bridge_text(raw: Any, *, max_len: int, default: str = "") -> str:
-    text = str(raw if raw is not None else "").strip()
-    cleaned = "".join(ch if (ch == "\n" or (ord(ch) >= 0x20 and ord(ch) != 0x7F)) else " " for ch in text)
+def _clean_bridge_text(raw: Any, *, max_len: int | None, default: str = "") -> str:
+    text = str(raw if raw is not None else "")
+    cleaned = "".join(
+        ch
+        if (
+            ch == "\n"
+            or (ord(ch) >= 0x20 and ord(ch) != 0x7F and unicodedata.category(ch) != "Cf")
+        )
+        else " "
+        for ch in text
+    ).strip()
     if not cleaned:
         return default
-    return cleaned[:max_len]
+    return cleaned if max_len is None else cleaned[:max_len]
 
 
 def _clean_bridge_actor(raw: Any) -> str:
@@ -280,7 +289,7 @@ class _VaultHTTPServer(ThreadingHTTPServer):
         self.request_semaphore = threading.BoundedSemaphore(16)
         super().__init__(server_address, _VaultRequestHandler)
 
-    def process_request_thread(self, request, client_address) -> None:  # noqa: ANN001
+    def process_request(self, request, client_address) -> None:  # noqa: ANN001
         if not self.request_semaphore.acquire(blocking=False):
             try:
                 request.sendall(
@@ -291,6 +300,13 @@ class _VaultHTTPServer(ThreadingHTTPServer):
             finally:
                 self.shutdown_request(request)
             return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.request_semaphore.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:  # noqa: ANN001
         try:
             super().process_request_thread(request, client_address)
         finally:
@@ -500,7 +516,7 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         return True
 
     def _handle_get_secret(self, body: dict[str, Any]) -> None:
-        name = _clean_bridge_text(body.get("name", ""), max_len=128).replace("\n", "")
+        name = str(body.get("name", "")).strip()
         reason = _clean_bridge_text(body.get("reason", ""), max_len=500)
         actor = _clean_bridge_actor(body.get("actor", "ai"))
         if not name:
@@ -575,9 +591,9 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         )
 
     def _handle_set_secret(self, body: dict[str, Any]) -> None:
-        name = _clean_bridge_text(body.get("name", ""), max_len=128).replace("\n", "")
+        name = str(body.get("name", "")).strip()
         value = body.get("value")
-        category = _clean_bridge_text(body.get("category", "other"), max_len=64, default="other")
+        category = str(body.get("category", "other") or "other").strip() or "other"
         station = _clean_bridge_text(body.get("station", ""), max_len=128)
         description = _clean_bridge_text(body.get("description", ""), max_len=500)
         tags_raw = body.get("tags", [])
@@ -659,7 +675,7 @@ class _VaultRequestHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, {"secret": meta.to_dict(), "decision": decision})
 
     def _handle_delete_secret(self, body: dict[str, Any]) -> None:
-        name = _clean_bridge_text(body.get("name", ""), max_len=128).replace("\n", "")
+        name = str(body.get("name", "")).strip()
         reason = _clean_bridge_text(body.get("reason", ""), max_len=500)
         actor = _clean_bridge_actor(body.get("actor", "ai"))
         if not name:

@@ -31,7 +31,7 @@ function renderTankSnapshotLines(tanks: ShiftTankSnapshot[]) {
 function csvCell(value: string | number | null | undefined): string {
   if (value == null) return '""';
   let text = String(value);
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) {
+  if (typeof value === "string" && /^\s*[=+\-@\t\r]/.test(text)) {
     text = `'${text}`;
   }
   return `"${text.replace(/"/g, '""')}"`;

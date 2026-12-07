@@ -32,7 +32,6 @@ def login(body: LoginIn, request: Request) -> SessionOut:
     settings = get_settings()
     if credentials_match(body.username, body.password):
         clear_login_failures(key)
-        clear_login_failures(ip_key)
         return SessionOut(
             token=issue_token(body.username, settings.auth_secret, role=ROLE_ADMIN),
             username=settings.admin_username,
@@ -42,7 +41,6 @@ def login(body: LoginIn, request: Request) -> SessionOut:
     user = authenticate_station_user(body.username, body.password)
     if user is not None:
         clear_login_failures(key)
-        clear_login_failures(ip_key)
         ids = list(user.stations()) if hasattr(user, "stations") else [user.station_id]
         kind = getattr(user, "kind", None)
         if kind == "cashier":

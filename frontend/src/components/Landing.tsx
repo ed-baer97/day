@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { entryLabelFor, sessionCapabilities } from "../access";
 import { useAuth } from "../auth";
 import type { AdminSession } from "../session";
@@ -12,7 +12,8 @@ import {
 import { useTheme } from "../theme";
 import type { MapPoint } from "../types";
 import Logo from "./Logo";
-import MapView from "./MapView";
+
+const MapView = lazy(() => import("./MapView"));
 
 type AvailFilter = "all" | "plenty" | "low";
 type PublicSort = "region" | "liters_desc" | "fill_desc" | "name_asc";
@@ -146,13 +147,15 @@ export default function Landing({ onEnter }: { onEnter: (session?: AdminSession 
   return (
     <div className="landing">
       <div className="landing-map" aria-hidden="true">
-        <MapView
-          points={publicMapPoints}
-          routes={[]}
-          interactive={false}
-          markerStyle="dot"
-          boundsPadding={{ top: 120, right: 70, bottom: 180, left: 70 }}
-        />
+        <Suspense fallback={null}>
+          <MapView
+            points={publicMapPoints}
+            routes={[]}
+            interactive={false}
+            markerStyle="dot"
+            boundsPadding={{ top: 120, right: 70, bottom: 180, left: 70 }}
+          />
+        </Suspense>
       </div>
       <div className="landing-veil" />
 

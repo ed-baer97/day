@@ -747,6 +747,10 @@ def _accept_dispense(db: Session, body: DispenseIngest) -> IngestAck:
         duplicate = db.scalar(select(DispenseRecord).where(DispenseRecord.external_txn_id == key))
         if duplicate is None:
             raise
+        if duplicate.station_id != row.station_id:
+            raise ConflictError("идентификатор транзакции уже занят другой заправкой") from None
+        if duplicate.tank_id is not None and duplicate.tank_id != row.id:
+            raise ConflictError("идентификатор транзакции уже занят другим резервуаром") from None
         db.refresh(row)
         return ack_to_schema(
             build_ingest_ack(

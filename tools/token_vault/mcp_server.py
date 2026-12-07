@@ -10,19 +10,18 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from tools.mcp_stdio import (  # noqa: E402
-    MAX_MESSAGE_BYTES as _MAX_MESSAGE_BYTES,  # noqa: F401
-    read_message as _read_message,  # noqa: F401
-    run_stdio_loop,
-    write_message as _write_message,  # noqa: F401
-)
-
 os.environ.setdefault("PYTHONUTF8", "1")
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from tools.mcp_stdio import (  # noqa: E402
+    MAX_MESSAGE_BYTES as _MAX_MESSAGE_BYTES,  # noqa: F401
+    read_message as _read_message,  # noqa: F401
+    run_stdio_loop,
+    write_message as _write_message,  # noqa: F401
+)
 from tools.token_vault import VALID_CATEGORIES, __version__  # noqa: E402
 from tools.token_vault.bridge import VaultBridgeClient, VaultBridgeError  # noqa: E402
 

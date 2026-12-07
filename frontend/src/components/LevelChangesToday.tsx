@@ -27,6 +27,7 @@ function withFineBottom(rows: LevelReading[], capacity: number): LevelReading[] 
 export default function LevelChangesToday({ stationId }: { stationId: string }) {
   const { range } = useViewPeriod();
   const [devices, setDevices] = useState<TankDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(true);
   const [tankId, setTankId] = useState<string>("");
   const [rows, setRows] = useState<LevelReading[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +35,7 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
 
   useEffect(() => {
     let live = true;
+    setDevicesLoading(true);
     setDevices([]);
     setTankId("");
     setRows([]);
@@ -42,14 +44,15 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
       .then((list) => {
         if (!live) return;
         setDevices(list);
-        setTankId((current) =>
-          list.some((d) => d.id === current) ? current : list[0]?.id || ""
-        );
+        setTankId(list[0]?.id || "");
       })
       .catch(() => {
         if (!live) return;
         setDevices([]);
         setTankId("");
+      })
+      .finally(() => {
+        if (live) setDevicesLoading(false);
       });
     return () => {
       live = false;
@@ -98,6 +101,15 @@ export default function LevelChangesToday({ stationId }: { stationId: string }) 
       window.clearInterval(timer);
     };
   }, [stationId, tankId, sinceMs, untilMs, followLive]);
+
+  if (devicesLoading) {
+    return (
+      <section className="admin-level-log">
+        <h3 className="admin-sub">{range.journalTitle}</h3>
+        <p className="dash-muted">Загрузка резервуаров…</p>
+      </section>
+    );
+  }
 
   if (devices.length === 0) {
     return (

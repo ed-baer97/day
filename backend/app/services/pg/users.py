@@ -35,8 +35,9 @@ def _to_station_owner(rows: list[StationUser]) -> StationOwner:
 
 def _lock_username(db: Session, cleaned_username: str) -> None:
     """Сериализует создание/изменение учётных записей с одинаковым username в PostgreSQL."""
-    bind = db.get_bind()
-    if bind is not None and bind.dialect.name == "postgresql":
+    get_bind = getattr(db, "get_bind", None)
+    bind = get_bind() if callable(get_bind) else None
+    if bind is not None and getattr(getattr(bind, "dialect", None), "name", None) == "postgresql":
         db.execute(
             select(func.pg_advisory_xact_lock(func.hashtext(f"station_user:{cleaned_username}")))
         )
@@ -255,6 +256,7 @@ def update_owner_account(
 def detach_station_user(station_id: UUID, username: str) -> None:
     cleaned = username.strip().lower()
     with session() as db:
+        _lock_username(db, cleaned)
         if db.get(Station, station_id) is None:
             raise NotFoundError("Station not found")
         row = db.scalar(
@@ -273,6 +275,7 @@ def detach_station_user(station_id: UUID, username: str) -> None:
 def delete_owner_account(username: str) -> None:
     cleaned = username.strip().lower()
     with session() as db:
+        _lock_username(db, cleaned)
         rows = list(
             db.scalars(
                 select(StationUser).where(
@@ -353,6 +356,7 @@ def update_station_cashier(
     if not cleaned:
         raise NotFoundError("кассир не найден")
     with session() as db:
+        _lock_username(db, cleaned)
         if db.get(Station, station_id) is None:
             raise NotFoundError("Station not found")
         row = db.scalar(
@@ -379,6 +383,7 @@ def update_station_cashier(
 def delete_station_cashier(station_id: UUID, username: str) -> None:
     cleaned = username.strip().lower()
     with session() as db:
+        _lock_username(db, cleaned)
         if db.get(Station, station_id) is None:
             raise NotFoundError("Station not found")
         row = db.scalar(

@@ -314,8 +314,10 @@ def _border(widths: list[int], left: str, mid: str, right: str) -> str:
 
 
 def _sanitize_tty_text(value: str) -> str:
-    """Удаляет ANSI/управляющие символы перед выводом на tty1 (защита от escape-инъекций)."""
-    return "".join(ch for ch in value if ch == " " or (ord(ch) >= 0x20 and ord(ch) != 0x7F))
+    """Удаляет ANSI/управляющие символы (C0/C1/DEL) перед выводом на tty1."""
+    return "".join(
+        ch for ch in value if ch == " " or (ord(ch) >= 0x20 and not (0x7F <= ord(ch) <= 0x9F))
+    )
 
 
 def render_shift_dashboard(snapshot: ShiftDashboardSnapshot, *, kiosk: bool = False) -> str:

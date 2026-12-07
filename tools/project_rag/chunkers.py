@@ -824,7 +824,11 @@ def parse_typescript(
         s_line = start_idx + 1
         e_line = start_idx + len(block.splitlines())
         sig = lines[start_idx].strip()[:180]
-        sym_kind = "component" if decl_name[:1].isupper() and decl_kind in ("function", "const") else decl_kind
+        sym_kind = (
+            "component"
+            if decl_name[:1].isupper() and not decl_name.isupper() and decl_kind in ("function", "const")
+            else decl_kind
+        )
         symbols.append(
             SymbolRecord(
                 symbol_id=make_id(rel_path, sym_kind, decl_name, str(s_line)),

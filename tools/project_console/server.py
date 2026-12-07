@@ -168,6 +168,11 @@ def create_console_app(
 
     @app.middleware("http")
     async def localhost_csrf_guard(request: Request, call_next):
+        req_host = (request.headers.get("host") or "").strip().lower()
+        if req_host:
+            host_only = req_host.split("]", 1)[0].lstrip("[") if req_host.startswith("[") else req_host.partition(":")[0]
+            if host_only not in {"localhost", "127.0.0.1", "::1"}:
+                return JSONResponse(status_code=403, content={"detail": "Untrusted Host header blocked"})
         if request.method == "POST":
             sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
             if sec_fetch == "cross-site":
@@ -178,7 +183,6 @@ def create_console_app(
                 origin_host = (parsed_origin.hostname or "").lower()
                 if origin_host not in {"localhost", "127.0.0.1", "::1"}:
                     return JSONResponse(status_code=403, content={"detail": "Cross-origin POST blocked"})
-                req_host = (request.headers.get("host") or "").strip().lower()
                 if req_host and parsed_origin.netloc.lower() != req_host:
                     return JSONResponse(status_code=403, content={"detail": "Cross-port POST blocked"})
         return await call_next(request)

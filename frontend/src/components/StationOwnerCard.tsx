@@ -19,6 +19,7 @@ export default function StationOwnerCard({
   const [owners, setOwners] = useState<StationUser[]>([]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [issued, setIssued] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,14 +158,24 @@ export default function StationOwnerCard({
         ) : (
           <label>
             Пароль (не менее 6 символов)
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="new-password"
-              minLength={6}
-              required
-            />
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                type={showPassword ? "text" : "password"}
+                style={{ flex: 1, minWidth: 0 }}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="new-password"
+                minLength={6}
+                required
+              />
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? "Скрыть" : "Показать"}
+              </button>
+            </div>
           </label>
         )}
         <div className="admin-actions span-3">
