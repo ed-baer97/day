@@ -1,8 +1,9 @@
 """Batch and digital trail endpoints."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from app.schemas.batch import (
     BatchCreate,
@@ -30,8 +31,10 @@ def _missing() -> HTTPException:
 
 
 @router.get("", response_model=list[BatchOut])
-def list_batch_cards() -> list[BatchOut]:
-    return [BatchOut(**row) for row in list_batches()]
+def list_batch_cards(
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> list[BatchOut]:
+    return [BatchOut(**row) for row in list_batches(limit=limit)]
 
 
 @router.post("", response_model=BatchOut, status_code=201)

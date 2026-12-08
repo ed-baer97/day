@@ -20,9 +20,19 @@ frontend/vite.local.config.ts
 
 # Local
 *.sqlite
+*.db
+*.db-wal
+*.db-shm
+state.json
+*.pem
+*.key
 tmp/
 tmp_*
 agzs_port_*.lock
+
+# Дампы Postgres с площадки (deploy/db-backup)
+deploy/backups/*
+!deploy/backups/.gitkeep
 
 # Project RAG (local index & cache)
 .rag/

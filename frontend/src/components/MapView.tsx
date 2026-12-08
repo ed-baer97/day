@@ -12,19 +12,31 @@ export type MapRouteLayer = {
   traveled: Coord[];
 };
 
+const DEFAULT_MAP_TILES = [
+  "https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
+  "https://b.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
+];
+
+/** VITE_MAP_TILE_URL вшивается при сборке. Пустое значение оставляет OSM HOT. */
+function mapTileUrls(): { tiles: string[]; attribution: string } {
+  const configured = import.meta.env.VITE_MAP_TILE_URL?.trim();
+  if (configured) {
+    return { tiles: [configured], attribution: "© OpenStreetMap" };
+  }
+  return { tiles: DEFAULT_MAP_TILES, attribution: "© OpenStreetMap, HOT" };
+}
+
 /** OSM HOT — тот же граф дорог, что у OSRM. */
 function mapStyle(_theme: Theme): maplibregl.StyleSpecification {
+  const tiles = mapTileUrls();
   return {
     version: 8,
     sources: {
       osm: {
         type: "raster",
-        tiles: [
-          "https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
-          "https://b.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png",
-        ],
+        tiles: tiles.tiles,
         tileSize: 256,
-        attribution: "© OpenStreetMap, HOT",
+        attribution: tiles.attribution,
         maxzoom: 19,
       },
     },

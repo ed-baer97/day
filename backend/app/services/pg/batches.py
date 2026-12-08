@@ -90,9 +90,10 @@ def _new_trail_event_row(
     )
 
 
-def list_batches() -> list[dict]:
+def list_batches(limit: int = 200) -> list[dict]:
+    bounded = max(1, min(int(limit), 500))
     with session() as db:
-        rows = db.scalars(select(Batch).order_by(Batch.created_at.desc())).all()
+        rows = db.scalars(select(Batch).order_by(Batch.created_at.desc()).limit(bounded)).all()
         return [_batch_public(row) for row in rows]
 
 

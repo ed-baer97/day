@@ -6,6 +6,9 @@ WORKDIR /src
 COPY frontend/ ./frontend/
 COPY backend/app/domain/level_policy.json ./backend/app/domain/level_policy.json
 WORKDIR /src/frontend
+# Пустой URL оставляет fallback OSM HOT в MapView. Значение попадает в бандл на сборке.
+ARG VITE_MAP_TILE_URL=
+ENV VITE_MAP_TILE_URL=$VITE_MAP_TILE_URL
 RUN npm run build
 
 FROM nginx:1.27-alpine

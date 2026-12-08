@@ -1,5 +1,10 @@
 # Площадка: учёт в Postgres, state.json только для разового переноса.
 # Секреты — в deploy/.env, его нет в git.
+#
+# Сеть lpg зафиксирована (шлюз 172.28.10.1). Тот же адрес указан в deploy/nginx.conf
+# (set_real_ip_from): Docker userland-proxy заходит в nginx именно со шлюза.
+# web публикует только 127.0.0.1:8080, чтобы Docker не обходил ufw.
+# TLS: docker compose --profile caddy up -d  (Caddy на сети хоста, Let's Encrypt).
 
 services:
   db:
@@ -16,6 +21,28 @@ services:
       timeout: 5s
       retries: 20
     restart: unless-stopped
+    networks:
+      - lpg
+
+  db-backup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: lpg
+      PGDATABASE: lpg_trace
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - ./backups:/backups
+      - ./backup-db.sh:/usr/local/bin/backup-db.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup-db.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - lpg
 
   api:
     build:
@@ -35,6 +62,7 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
       SENSOR_STALE_SECONDS: ${SENSOR_STALE_SECONDS:-600}
       SHELLY_POLL_SECONDS: ${SHELLY_POLL_SECONDS:-300}
+      SHELLY_POLLER_ENABLED: ${SHELLY_POLLER_ENABLED:-false}
       STATE_PATH: /data/state.json
     volumes:
       - lpg_state:/data
@@ -48,21 +76,62 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - lpg
 
   web:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web
+      args:
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
     ports:
-      - "80:80"
+      - "127.0.0.1:8080:80"
     volumes:
       - lpg_releases:/usr/share/nginx/releases:ro
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - lpg
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    network_mode: host
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
+  release-drop:
+    image: alpine:3.20
+    profiles: ["publish"]
+    volumes:
+      - lpg_releases:/releases
+    entrypoint: ["true"]
+    restart: "no"
+    networks:
+      - lpg
+
+networks:
+  lpg:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
+          gateway: 172.28.10.1
 
 volumes:
   lpg_pgdata:
   lpg_state:
   lpg_releases:
+  caddy_data:
+  caddy_config:

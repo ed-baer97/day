@@ -609,3 +609,62 @@ def test_outbox_5xx_and_single_network_error_abort_without_storm(tmp_path: Path)
     assert "outbox_failed" in db.summary()
 
 
+def test_purge_sent_outbox_drops_only_old_deliveries(tmp_path: Path) -> None:
+    import sqlite3
+
+    from agzs_edge.service import _OUTBOX_MAINTENANCE_SEC, _SENT_OUTBOX_RETENTION
+
+    assert _OUTBOX_MAINTENANCE_SEC == 600
+    assert _SENT_OUTBOX_RETENTION == timedelta(days=30)
+
+    db = EdgeDatabase(tmp_path / "purge.db")
+    now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+
+    def _save(txn: str) -> None:
+        db.record_completed_dispense(
+            CompletedDispense(
+                external_txn_id=txn,
+                pump_address=1,
+                mode="dose",
+                preset_ml=1000,
+                dispensed_ml=1000,
+                volume_liters=1.0,
+                price_kzt_per_liter=70.0,
+                final_state_code="07",
+                error_code="00",
+                started_at=now,
+                finished_at=now,
+                last_raw_frame_hex="01",
+            ),
+            station_id="a2222222-2222-2222-2222-222222222201",
+            dispenser_id="d2222222-2222-2222-2222-222222222201",
+            tank_id="b2222222-2222-2222-2222-222222222201",
+            now=now,
+        )
+
+    _save("old-sent")
+    _save("fresh-sent")
+    _save("still-pending")
+    db.mark_outbox_sent("old-sent", "ok")
+    db.mark_outbox_sent("fresh-sent", "ok")
+    conn = sqlite3.connect(tmp_path / "purge.db")
+    conn.execute(
+        "UPDATE outbox_queue SET sent_at = ? WHERE external_txn_id = ?",
+        ((now - timedelta(days=40)).isoformat(), "old-sent"),
+    )
+    conn.execute(
+        "UPDATE outbox_queue SET sent_at = ? WHERE external_txn_id = ?",
+        ((now - timedelta(days=1)).isoformat(), "fresh-sent"),
+    )
+    conn.commit()
+    conn.close()
+
+    assert db.purge_sent_outbox(older_than=timedelta(days=30), now=now) == 1
+    conn = sqlite3.connect(tmp_path / "purge.db")
+    left = dict(conn.execute("SELECT external_txn_id, status FROM outbox_queue").fetchall())
+    dispenses = conn.execute("SELECT COUNT(*) FROM dispenses").fetchone()
+    conn.close()
+    assert left == {"fresh-sent": "sent", "still-pending": "pending"}
+    assert dispenses is not None and dispenses[0] == 3
+
+

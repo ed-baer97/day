@@ -10,6 +10,7 @@
 | 0002 | [0002-edge-protocol-and-sync.md](0002-edge-protocol-and-sync.md) | Станционный узел АСКА-02 / УЗГС-01, SQLite WAL outbox sync и безопасные обновления | Актуально |
 | 0003 | [0003-project-rag-for-ai.md](0003-project-rag-for-ai.md) | Локальная гибридная RAG-система для быстрой навигации ИИ по проекту | Актуально |
 | 0004 | [0004-local-token-vault.md](0004-local-token-vault.md) | Локальное GUI-хранилище токенов с контролируемым MCP-доступом для ИИ | Актуально |
+| 0005 | [0005-production-deploy-and-retention.md](0005-production-deploy-and-retention.md) | Площадка: реальный IP за Caddy, пул Postgres, рейсы, outbox и тайлы карты | Актуально |
 
 ## Когда создавать новый ADR
 

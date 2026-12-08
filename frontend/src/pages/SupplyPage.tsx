@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { api, type BatchRecord, type CatalogStation, type CatalogTruck, type TankDevice } from "../api/client";
+import {
+  api,
+  BATCH_LIST_LIMIT,
+  type BatchRecord,
+  type CatalogStation,
+  type CatalogTruck,
+  type TankDevice,
+} from "../api/client";
 import { messageOf } from "../catalog";
 import { useToast } from "../components/Toast";
 import {
@@ -291,7 +298,11 @@ export default function SupplyPage({
         <div className="dash-kpi">
           <span>Партий в реестре</span>
           <strong>{batches.length}</strong>
-          <em>цифровой след партий LPG</em>
+          <em>
+            {batches.length >= BATCH_LIST_LIMIT
+              ? `показаны последние ${BATCH_LIST_LIMIT}`
+              : "цифровой след партий LPG"}
+          </em>
         </div>
       </div>
 
@@ -528,7 +539,10 @@ export default function SupplyPage({
 
         <div className="dash-card" style={{ marginBottom: 16 }}>
           <div className="card-head-inline">
-            <h4>Реестр партий ({batches.length})</h4>
+            <h4>
+              Реестр партий ({batches.length}
+              {batches.length >= BATCH_LIST_LIMIT ? `, последние ${BATCH_LIST_LIMIT}` : ""})
+            </h4>
             <form
               style={{ display: "flex", gap: 6, flexWrap: "wrap" }}
               onSubmit={(e) => {

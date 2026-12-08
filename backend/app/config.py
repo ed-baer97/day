@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = "postgresql+psycopg://lpg:lpg@localhost:5432/lpg_trace"
+    # Пул одного воркера uvicorn. statement_timeout задаётся только соединению приложения.
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    db_pool_recycle_seconds: int = 1800
+    db_statement_timeout_ms: int = 30_000
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     # memory — тесты и локальный стенд. postgres — площадка.
@@ -39,6 +44,8 @@ class Settings(BaseSettings):
     # Как часто сервер и скрипт Shelly снимают напряжение. Витрина обновляется чаще.
     # Env перекрывает.
     shelly_poll_seconds: float = SENSOR_POLL_SECONDS
+    # На площадке выключено (SHELLY_POLLER_ENABLED=false): датчик доступен только в LAN станции.
+    shelly_poller_enabled: bool = True
 
     # Нет замера дольше порога — на витрине «нет связи». Env перекрывает.
     sensor_stale_seconds: float = SENSOR_STALE_SECONDS

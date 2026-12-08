@@ -1,0 +1,11 @@
+# Профиль compose «caddy»: процесс на сети хоста, сертификат Let's Encrypt.
+# Сайт — имя без схемы (CADDY_SITE_ADDRESS), почта ACME — ACME_EMAIL.
+# Прокси на nginx, опубликованный только как 127.0.0.1:8080.
+{
+	email {$ACME_EMAIL}
+}
+
+{$CADDY_SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy 127.0.0.1:8080
+}

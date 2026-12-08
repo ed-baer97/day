@@ -706,8 +706,10 @@ def get_station_shift_detail(
     return shift, dispenses
 
 
-def list_batches() -> list[dict]:
-    return backend().list_batches()
+def list_batches(limit: int | None = None) -> list[dict]:
+    if limit is None:
+        return backend().list_batches()
+    return backend().list_batches(limit=limit)
 
 
 def create_batch(

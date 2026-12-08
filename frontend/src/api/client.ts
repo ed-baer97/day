@@ -391,6 +391,9 @@ async function sendJson<T>(
   return res.json() as Promise<T>;
 }
 
+/** Потолок GET /batches. Совпадает с le=500 на сервере. */
+export const BATCH_LIST_LIMIT = 500;
+
 export const api = {
   login: async (username: string, password: string): Promise<AdminSession> => {
     let res: Response;
@@ -582,7 +585,7 @@ export const api = {
       `/ingest/tanks/${seg(tankId)}`,
       deviceToken ? { "X-Device-Token": deviceToken } : undefined
     ),
-  batches: () => getJson<BatchRecord[]>("/batches"),
+  batches: () => getJson<BatchRecord[]>(`/batches?limit=${BATCH_LIST_LIMIT}`),
   createBatch: (body: {
     trail_code: string;
     product_grade?: string;

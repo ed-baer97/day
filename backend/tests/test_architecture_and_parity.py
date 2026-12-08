@@ -442,6 +442,26 @@ def test_deploy_hardening_guards():
     assert "EDGE_RELEASE_SIGNING_KEY" in deploy_env
     assert "EDGE_RELEASE_PRIVATE_KEY" in compose
     assert "EDGE_RELEASE_PUBLIC_KEY" in compose
+    assert '"127.0.0.1:8080:80"' in compose
+    assert "172.28.10.1" in compose
+    assert "SHELLY_POLLER_ENABLED" in compose
+    assert 'profiles: ["caddy"]' in compose
+    assert "network_mode: host" in compose
+
+    nginx = (REPO_ROOT / "deploy" / "nginx.conf").read_text(encoding="utf-8")
+    assert "set_real_ip_from 172.28.10.1;" in nginx
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in nginx
+
+    web_dockerfile = (REPO_ROOT / "deploy" / "Dockerfile.web").read_text(encoding="utf-8")
+    assert "VITE_MAP_TILE_URL" in web_dockerfile
+
+    backup = (REPO_ROOT / "deploy" / "backup-db.sh").read_text(encoding="utf-8")
+    assert "pg_dump" in backup
+    assert "lpg_trace-" in backup
+
+    gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+    for token in ("*.db", "*.db-wal", "*.db-shm", "state.json", "*.pem", "*.key"):
+        assert token in gitignore.splitlines()
 
 
 def test_edge_release_signing_module_in_sync():

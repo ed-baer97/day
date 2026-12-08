@@ -276,8 +276,18 @@ def test_service_corrupted_frames_delayed_auto_reset_and_announce_vps(monkeypatc
     db = EdgeDatabase(settings.db_path)
     svc = StationEdgeService(settings, link=link, db=db)
 
-    ticks = iter([10.0, 13.0, 16.0])
-    monkeypatch.setattr("agzs_edge.service.time.monotonic", lambda: next(ticks))
+    scripted = iter([10.0, 13.0, 16.0])
+    last_tick = 16.0
+
+    def _clock() -> float:
+        nonlocal last_tick
+        try:
+            last_tick = next(scripted)
+        except StopIteration:
+            pass
+        return last_tick
+
+    monkeypatch.setattr("agzs_edge.service.time.monotonic", _clock)
     monkeypatch.setattr(
         "agzs_edge.service.probe_vps_link",
         lambda url, tok, tank, **_kw: VpsSendResult(ok=True, status_code=200, response_text='{"actual_remainder_liters": 4200}'),

@@ -8,7 +8,7 @@ import signal
 import threading
 import time
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from agzs_edge.config import EdgeSettings
 from agzs_edge.iskra import (
@@ -33,6 +33,10 @@ from agzs_edge.tracker import CompletedDispense, PumpDispenseTracker
 from agzs_edge.updater import read_update_state, write_update_state
 
 logger = logging.getLogger(__name__)
+
+# После смены токена на VPS станция сама возвращает auth_blocked в очередь, без рестарта.
+_OUTBOX_MAINTENANCE_SEC = 10 * 60
+_SENT_OUTBOX_RETENTION = timedelta(days=30)
 
 
 class StationEdgeService:
@@ -743,13 +747,23 @@ class StationEdgeService:
         self._last_sync_ts = now_mono
         return self.sync_worker.flush_due()
 
+    def _maintain_outbox(self) -> None:
+        """Возвращает auth_blocked в работу и удаляет доставленный outbox старше 30 дней."""
+        requeued = self.db.requeue_auth_blocked()
+        if requeued > 0:
+            logger.info(
+                "Возвращено в очередь %d ранее заблокированных (401/403) записей outbox",
+                requeued,
+            )
+        purged = self.db.purge_sent_outbox(older_than=_SENT_OUTBOX_RETENTION)
+        if purged > 0:
+            logger.info("Удалено %d отправленных записей outbox старше 30 дней", purged)
+
     def _start_sync_thread(self) -> None:
         if not self.settings.sync_enabled:
             logger.info("Отправка на центральный сервер выключена")
             return
-        requeued = self.db.requeue_auth_blocked()
-        if requeued > 0:
-            logger.info("Возвращено в очередь %d ранее заблокированных (401/403) записей outbox", requeued)
+        self._maintain_outbox()
         self._sync_stop_event.clear()
         self._sync_wake_event.clear()
 
@@ -759,11 +773,18 @@ class StationEdgeService:
             except Exception as exc:
                 logger.warning("Ошибка первичного приветствия VPS: %s", exc)
             wait_sec = max(0.1, self.settings.sync_interval_sec) if self.settings.sync_interval_sec > 0 else 0.1
+            last_maintenance = time.monotonic()
             while not self._sync_stop_event.is_set():
                 self._sync_wake_event.wait(timeout=wait_sec)
                 self._sync_wake_event.clear()
                 if self._sync_stop_event.is_set():
                     break
+                if time.monotonic() - last_maintenance >= _OUTBOX_MAINTENANCE_SEC:
+                    last_maintenance = time.monotonic()
+                    try:
+                        self._maintain_outbox()
+                    except Exception as exc:
+                        logger.warning("Ошибка обслуживания очереди outbox: %s", exc)
                 try:
                     self.sync_worker.flush_due()
                 except Exception as exc:

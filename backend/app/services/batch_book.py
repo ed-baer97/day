@@ -26,10 +26,11 @@ def reset_batches() -> None:
         _BATCHES.clear()
 
 
-def list_batches() -> list[dict]:
+def list_batches(limit: int = 200) -> list[dict]:
+    bounded = max(1, min(int(limit), 500))
     with _lock:
         rows = sorted(_BATCHES.values(), key=lambda row: row["created_at"], reverse=True)
-        return [_public(row) for row in rows]
+        return [_public(row) for row in rows[:bounded]]
 
 
 def create_batch(

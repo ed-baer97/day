@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -317,3 +317,31 @@ def test_real_consumption_summary_and_deploy_configs(monkeypatch):
     playbook = (repo / "deploy" / "fleet" / "update-stations.yml").read_text(encoding="utf-8")
     assert "--env-file" in playbook
     assert "--restart-marker" in playbook
+
+
+def test_batch_list_limit_keeps_newest():
+    from app.services import batch_book
+
+    batch_book.reset_batches()
+    created = []
+    for index in range(3):
+        created.append(
+            batch_book.create_batch(
+                trail_code=f"LIM-{index}",
+                supplier_id=None,
+                factory_id=None,
+                product_grade="ПБТ",
+                density_kg_per_liter=None,
+                volume_liters=1000.0,
+                mass_kg=None,
+                notes=None,
+            )
+        )
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    for index, row in enumerate(created):
+        batch_book._BATCHES[row["id"]]["created_at"] = base + timedelta(days=index)
+
+    newest = batch_book.list_batches(limit=2)
+    assert [row["trail_code"] for row in newest] == ["LIM-2", "LIM-1"]
+    assert len(batch_book.list_batches(limit=0)) == 1
+    assert len(batch_book.list_batches(limit=9000)) == 3

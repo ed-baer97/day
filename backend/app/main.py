@@ -39,19 +39,20 @@ def _is_test_runtime() -> bool:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     testing = _is_test_runtime()
+    settings = get_settings()
     if not testing:
-        settings = get_settings()
         if settings.use_postgres:
             settings.validate_production_secrets()
             run_migrations()
             import_state_if_empty()
         else:
             restore_memory_state()
-        shelly_poller.start()
+        if settings.shelly_poller_enabled:
+            shelly_poller.start()
     try:
         yield
     finally:
-        if not testing:
+        if not testing and settings.shelly_poller_enabled:
             shelly_poller.stop()
 
 

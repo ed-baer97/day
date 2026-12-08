@@ -671,6 +671,23 @@ class EdgeDatabase:
             )
             return int(cur.rowcount or 0)
 
+    def purge_sent_outbox(self, *, older_than: timedelta, now: datetime | None = None) -> int:
+        """Удаляет уже доставленные записи outbox старше порога. Журнал dispenses не трогает."""
+        if older_than.total_seconds() <= 0:
+            return 0
+        cutoff = ((now or datetime.now(timezone.utc)) - older_than).isoformat()
+        with self._lock, self._session() as conn:
+            cur = conn.execute(
+                """
+                DELETE FROM outbox_queue
+                WHERE status = 'sent'
+                  AND sent_at IS NOT NULL
+                  AND sent_at < ?
+                """,
+                (cutoff,),
+            )
+            return int(cur.rowcount or 0)
+
     @staticmethod
     def _empty_summary() -> dict[str, object]:
         return {
