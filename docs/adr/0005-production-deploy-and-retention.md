@@ -12,7 +12,7 @@ Docker публикует порты мимо ufw. При userland-proxy nginx �
 
 ## Решение
 
-1. Сервис `web` слушает `127.0.0.1:8080:80`. Сеть compose `lpg` фиксирована: `172.28.10.0/24`, шлюз `172.28.10.1`. Nginx доверяет только `127.0.0.1` и этот шлюз и перезаписывает `X-Forwarded-For` на `$remote_addr`. `X-Forwarded-Proto` берётся у Caddy (`$http_x_forwarded_proto`); пустой заголовок заменяется на `$scheme`. Профиль `caddy` запускает Caddy в `network_mode: host`: Let's Encrypt и `reverse_proxy` на `127.0.0.1:8080`.
+1. Сервис `web` слушает `127.0.0.1:8080:80`. Сеть compose `lpg` фиксирована: `172.28.10.0/24`, шлюз `172.28.10.1`. Nginx доверяет только `127.0.0.1` и этот шлюз и перезаписывает `X-Forwarded-For` на `$remote_addr`. `X-Forwarded-Proto` берётся у Caddy (`$http_x_forwarded_proto`); пустой заголовок заменяется на `$scheme`. Caddy в `network_mode: host` принимает внешний `http://` (в том числе по IP, как станция rekon) и проксирует на `127.0.0.1:8080` без редиректа на HTTPS. Имя в `CADDY_SITE_ADDRESS` добавляет сертификат на 443 к тому же прокси.
 2. Сервис `db-backup` раз в сутки пишет сжатый `pg_dump -Fc` в `deploy/backups` и удаляет копии старше `BACKUP_RETENTION_DAYS` (по умолчанию 14) только после успешного дампа. Это копия на том же диске; вынос за пределы VPS остаётся задачей оператора.
 3. `deploy/publish_edge_release.py` кладёт `.whl` в том `lpg_releases` с режимом `0644` (`install -m 0644`), подписывает манифест Ed25519 и делает `PUT /api/v1/ingest/edge/release`.
 4. Движок приложения: `pool_size` 5, `max_overflow` 10, `pool_recycle` 1800 с, `statement_timeout` 30 с только на соединении API. `SHELLY_POLLER_ENABLED` на площадке `false`. `GET /batches` принимает `limit` от 1 до 500 (по умолчанию 200).

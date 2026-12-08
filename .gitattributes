@@ -1,1 +1,2 @@
 deploy/backup-db.sh text eol=lf
+deploy/caddy-entrypoint.sh text eol=lf

@@ -445,8 +445,12 @@ def test_deploy_hardening_guards():
     assert '"127.0.0.1:8080:80"' in compose
     assert "172.28.10.1" in compose
     assert "SHELLY_POLLER_ENABLED" in compose
-    assert 'profiles: ["caddy"]' in compose
     assert "network_mode: host" in compose
+    assert "caddy-entrypoint.sh" in compose
+    caddy_entry = (REPO_ROOT / "deploy" / "caddy-entrypoint.sh").read_text(encoding="utf-8")
+    assert "auto_https disable_redirects" in caddy_entry
+    assert "http://" in caddy_entry
+    assert b"\r" not in (REPO_ROOT / "deploy" / "caddy-entrypoint.sh").read_bytes()
 
     nginx = (REPO_ROOT / "deploy" / "nginx.conf").read_text(encoding="utf-8")
     assert "set_real_ip_from 172.28.10.1;" in nginx

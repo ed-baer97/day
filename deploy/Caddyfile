@@ -1,11 +1,4 @@
-# Профиль compose «caddy»: процесс на сети хоста, сертификат Let's Encrypt.
-# Сайт — имя без схемы (CADDY_SITE_ADDRESS), почта ACME — ACME_EMAIL.
-# Прокси на nginx, опубликованный только как 127.0.0.1:8080.
-{
-	email {$ACME_EMAIL}
-}
+# Боевой конфиг собирает deploy/caddy-entrypoint.sh.
+# HTTP на порту 80 проксируется без редиректа: станция rekon шлёт на http://IP
+# и не переходит по редиректам. Имя CADDY_SITE_ADDRESS добавляет HTTPS к тому же прокси.
 
-{$CADDY_SITE_ADDRESS} {
-	encode gzip
-	reverse_proxy 127.0.0.1:8080
-}
