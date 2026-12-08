@@ -666,5 +666,9 @@ def test_purge_sent_outbox_drops_only_old_deliveries(tmp_path: Path) -> None:
     conn.close()
     assert left == {"fresh-sent": "sent", "still-pending": "pending"}
     assert dispenses is not None and dispenses[0] == 3
+    synced = {row.external_txn_id: row.synced_to_vps for row in db.list_dispenses(limit=10)}
+    assert synced["old-sent"] is True
+    assert synced["fresh-sent"] is True
+    assert synced["still-pending"] is False
 
 

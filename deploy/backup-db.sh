@@ -34,11 +34,11 @@ while true; do
     --file="${out}"
   then
     echo "backup written ${out}"
+    find /backups -type f -name 'lpg_trace-*.dump' -mtime "+${retention}" -delete
   else
     status=$?
     rm -f "${out}"
     echo "backup failed (exit ${status})" >&2
   fi
-  find /backups -type f -name 'lpg_trace-*.dump' -mtime "+${retention}" -delete
   sleep "${interval}"
 done

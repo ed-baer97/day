@@ -23,7 +23,7 @@ jobs:
           pip install -r tools/project_rag/requirements.txt
 
       - name: Ruff
-        run: ruff check backend station-edge tools/project_rag tools/token_vault
+        run: ruff check backend station-edge tools/project_rag tools/token_vault deploy/publish_edge_release.py
 
       - name: Backend tests
         run: pytest -c backend/pytest.ini backend/tests -q

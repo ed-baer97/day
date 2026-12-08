@@ -451,13 +451,28 @@ def test_deploy_hardening_guards():
     nginx = (REPO_ROOT / "deploy" / "nginx.conf").read_text(encoding="utf-8")
     assert "set_real_ip_from 172.28.10.1;" in nginx
     assert "proxy_set_header X-Forwarded-For $remote_addr;" in nginx
+    assert "map $http_x_forwarded_proto $lpg_forwarded_proto" in nginx
+    assert "proxy_set_header X-Forwarded-Proto $lpg_forwarded_proto;" in nginx
+    assert "proxy_set_header X-Forwarded-Proto $scheme;" not in nginx
 
     web_dockerfile = (REPO_ROOT / "deploy" / "Dockerfile.web").read_text(encoding="utf-8")
     assert "VITE_MAP_TILE_URL" in web_dockerfile
 
-    backup = (REPO_ROOT / "deploy" / "backup-db.sh").read_text(encoding="utf-8")
+    backup_path = REPO_ROOT / "deploy" / "backup-db.sh"
+    assert b"\r" not in backup_path.read_bytes()
+    backup = backup_path.read_text(encoding="utf-8")
     assert "pg_dump" in backup
     assert "lpg_trace-" in backup
+    success, _, failure = backup.partition("else")
+    assert "find /backups" in success
+    assert "-delete" not in failure
+
+    publisher = (REPO_ROOT / "deploy" / "publish_edge_release.py").read_text(encoding="utf-8")
+    assert '"install"' in publisher
+    assert '"0644"' in publisher
+
+    requirements = (REPO_ROOT / "backend" / "requirements.txt").read_text(encoding="utf-8")
+    assert "httpx>=" in requirements
 
     gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
     for token in ("*.db", "*.db-wal", "*.db-shm", "state.json", "*.pem", "*.key"):

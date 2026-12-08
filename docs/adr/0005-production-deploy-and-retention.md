@@ -12,12 +12,12 @@ Docker публикует порты мимо ufw. При userland-proxy nginx �
 
 ## Решение
 
-1. Сервис `web` слушает `127.0.0.1:8080:80`. Сеть compose `lpg` фиксирована: `172.28.10.0/24`, шлюз `172.28.10.1`. Nginx доверяет только `127.0.0.1` и этот шлюз и перезаписывает `X-Forwarded-For` на `$remote_addr`. Профиль `caddy` запускает Caddy в `network_mode: host`: Let's Encrypt и `reverse_proxy` на `127.0.0.1:8080`.
-2. Сервис `db-backup` раз в сутки пишет сжатый `pg_dump -Fc` в `deploy/backups` и удаляет копии старше `BACKUP_RETENTION_DAYS` (по умолчанию 14). Это копия на том же диске; вынос за пределы VPS остаётся задачей оператора.
-3. `deploy/publish_edge_release.py` копирует `.whl` в том `lpg_releases`, подписывает манифест Ed25519 и делает `PUT /api/v1/ingest/edge/release`.
+1. Сервис `web` слушает `127.0.0.1:8080:80`. Сеть compose `lpg` фиксирована: `172.28.10.0/24`, шлюз `172.28.10.1`. Nginx доверяет только `127.0.0.1` и этот шлюз и перезаписывает `X-Forwarded-For` на `$remote_addr`. `X-Forwarded-Proto` берётся у Caddy (`$http_x_forwarded_proto`); пустой заголовок заменяется на `$scheme`. Профиль `caddy` запускает Caddy в `network_mode: host`: Let's Encrypt и `reverse_proxy` на `127.0.0.1:8080`.
+2. Сервис `db-backup` раз в сутки пишет сжатый `pg_dump -Fc` в `deploy/backups` и удаляет копии старше `BACKUP_RETENTION_DAYS` (по умолчанию 14) только после успешного дампа. Это копия на том же диске; вынос за пределы VPS остаётся задачей оператора.
+3. `deploy/publish_edge_release.py` кладёт `.whl` в том `lpg_releases` с режимом `0644` (`install -m 0644`), подписывает манифест Ed25519 и делает `PUT /api/v1/ingest/edge/release`.
 4. Движок приложения: `pool_size` 5, `max_overflow` 10, `pool_recycle` 1800 с, `statement_timeout` 30 с только на соединении API. `SHELLY_POLLER_ENABLED` на площадке `false`. `GET /batches` принимает `limit` от 1 до 500 (по умолчанию 200).
 5. Миграция `0016` создаёт `truck_trips` по модели и пересоздаёт внешний ключ `tanks.station_id` с `ON DELETE CASCADE`.
-6. Поток синхронизации станции раз в 10 минут возвращает `auth_blocked` в `pending` и удаляет `outbox_queue` со статусом `sent` старше 30 дней. Таблица `dispenses` не чистится.
+6. Поток синхронизации станции раз в 10 минут возвращает `auth_blocked` в `pending` и удаляет `outbox_queue` со статусом `sent` старше 30 дней. Таблица `dispenses` не чистится. Отсутствие строки очереди означает доставку: заправка и outbox пишутся одной транзакцией, а очистка удаляет только `sent`.
 7. Тайлы карты читаются из `VITE_MAP_TILE_URL` на сборке образа `web`. Пустое значение оставляет OSM HOT. CI гоняет ruff, четыре набора pytest, `tsc` и сборку фронтенда.
 
 ## Последствия и инварианты

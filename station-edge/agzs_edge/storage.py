@@ -104,7 +104,9 @@ def _row_to_dispense(row: sqlite3.Row) -> DispenseRow:
         error_code=str(row["error_code"]),
         started_at=str(row["started_at"]),
         finished_at=str(row["finished_at"]),
-        synced_to_vps=(row["queue_status"] == "sent"),
+        # Нет строки очереди — record_completed_dispense пишет dispenses и outbox
+        # одной транзакцией, а purge_sent_outbox удаляет только status='sent'.
+        synced_to_vps=(row["queue_status"] in ("sent", None)),
     )
 
 
