@@ -2,9 +2,10 @@
   "mcpServers": {
     "lpg-project-rag": {
       "command": "python",
+      "cwd": ".",
       "args": [
         "-c",
-        "import os, pathlib, runpy, sys; roots = []; [roots.append(pathlib.Path(os.environ[k]).resolve()) for k in ('PROJECT_RAG_ROOT',) if os.environ.get(k)]; [roots.append(pathlib.Path(os.environ[k]).resolve().parents[2]) for k in ('PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT') if os.environ.get(k) and len(pathlib.Path(os.environ[k]).resolve().parents) >= 3]; roots.extend([pathlib.Path.cwd(), *pathlib.Path.cwd().parents]); target = next((r / 'tools/project_rag/mcp_server.py' for r in roots if (r / 'tools/project_rag/mcp_server.py').is_file()), None); sys.exit('tools/project_rag/mcp_server.py not found; set PROJECT_RAG_ROOT') if target is None else runpy.run_path(str(target), run_name='__main__')"
+        "import os, pathlib, runpy, sys; roots = []; [roots.append(pathlib.Path(v).resolve()) for k in ('PROJECT_RAG_ROOT',) for v in (os.environ.get(k, '').strip(),) if v and not v.startswith('${')]; [roots.append(pathlib.Path(v).resolve().parents[2]) for k in ('PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT') for v in (os.environ.get(k, '').strip(),) if v and not v.startswith('${') and len(pathlib.Path(v).resolve().parents) >= 3]; roots.extend([pathlib.Path.cwd(), *pathlib.Path.cwd().parents]); target = next((r / 'tools/project_rag/mcp_server.py' for r in roots if (r / 'tools/project_rag/mcp_server.py').is_file()), None); sys.exit('tools/project_rag/mcp_server.py not found; set PROJECT_RAG_ROOT') if target is None else runpy.run_path(str(target), run_name='__main__')"
       ],
       "env": {
         "PYTHONUTF8": "1",

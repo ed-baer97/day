@@ -26,6 +26,11 @@ from app.schemas.ingest import (
     CalibrationIn,
     DispenseBatchAck,
     DispenseIngest,
+    EdgeFleetSummaryOut,
+    EdgeHeartbeatAck,
+    EdgeHeartbeatIn,
+    EdgeReleaseManifest,
+    EdgeReleaseOut,
     IngestAck,
     LevelBatchAck,
     LevelIngest,
@@ -802,6 +807,46 @@ def resolve_discrepancy_event(event_id: UUID, note: str | None) -> dict | None:
     return backend().resolve_discrepancy_event(event_id, note)
 
 
+def get_release_for_station(
+    channel: str = "stable",
+    station_code: str | None = None,
+    current_version: str | None = None,
+    *,
+    outbox_pending: int | None = None,
+    record_check: bool = False,
+    station_id: UUID | None = None,
+) -> EdgeReleaseOut:
+    return backend().get_release_for_station(
+        channel=channel,
+        station_code=station_code,
+        current_version=current_version,
+        outbox_pending=outbox_pending,
+        record_check=record_check,
+        station_id=station_id,
+    )
+
+
+def publish_release(
+    manifest: EdgeReleaseManifest,
+    *,
+    canary_stations: list[str] | None = None,
+    ring1_stations: list[str] | None = None,
+) -> EdgeReleaseManifest:
+    return backend().publish_release(
+        manifest,
+        canary_stations=canary_stations,
+        ring1_stations=ring1_stations,
+    )
+
+
+def record_heartbeat(hb: EdgeHeartbeatIn) -> EdgeHeartbeatAck:
+    return backend().record_heartbeat(hb)
+
+
+def fleet_summary() -> EdgeFleetSummaryOut:
+    return backend().fleet_summary()
+
+
 def station_consumption_summary(station_id: UUID) -> dict:
     """Агрегирует расход СУГ за сутки/неделю/месяц и последние отпуски по реальным записям."""
     now = datetime.now(timezone.utc)
@@ -868,10 +913,12 @@ __all__ = [
     "delete_tank_device",
     "delete_truck",
     "detach_station_user",
+    "fleet_summary",
     "get_batch_by_code",
     "get_batch_by_id",
     "get_current_station_shift",
     "get_discrepancy_event",
+    "get_release_for_station",
     "get_station",
     "get_station_shift_detail",
     "get_tank_device",
@@ -897,6 +944,8 @@ __all__ = [
     "list_tank_devices",
     "list_trucks",
     "open_station_shift",
+    "publish_release",
+    "record_heartbeat",
     "record_reconcile",
     "record_truck_position",
     "register_calibration_hook",

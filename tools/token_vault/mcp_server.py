@@ -19,6 +19,7 @@ if str(_REPO_ROOT) not in sys.path:
 from tools.mcp_stdio import (  # noqa: E402
     MAX_MESSAGE_BYTES as _MAX_MESSAGE_BYTES,  # noqa: F401
     read_message as _read_message,  # noqa: F401
+    reserve_stdio_stdout,
     run_stdio_loop,
     write_message as _write_message,  # noqa: F401
 )
@@ -309,9 +310,10 @@ class VaultMcpServer:
 
 def run_mcp_server(vault_dir: Path | None = None) -> None:
     """Запускает stdio MCP-цикл, резервируя stdout строго под JSON-RPC."""
-    client = VaultBridgeClient(vault_dir=vault_dir)
-    server = VaultMcpServer(client)
-    run_stdio_loop(server.handle_request, log_tag="token_vault.mcp")
+    with reserve_stdio_stdout() as raw_out:
+        client = VaultBridgeClient(vault_dir=vault_dir)
+        server = VaultMcpServer(client)
+        run_stdio_loop(server.handle_request, log_tag="token_vault.mcp", raw_out=raw_out)
 
 
 if __name__ == "__main__":

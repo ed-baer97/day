@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from app.domain.errors import ConflictError, NotFoundError, ValidationError
-from app.models.batch import BatchStatus, TrailNodeType
+from app.domain.trail import BatchStatus, TrailNodeType
 from app.services.account_helpers import (
     batch_status_node_value,
     batch_status_title,

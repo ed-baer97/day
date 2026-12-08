@@ -39,7 +39,8 @@ def test_console_api_overview_search_graph_and_adrs(tmp_path: Path) -> None:
     engine.index()
 
     app = create_console_app(root_dir=repo, engine=engine)
-    client = TestClient(app)
+    assert TestClient(app, base_url="http://evil.example.com").get("/").status_code == 403
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
 
     # Index HTML & health
     assert client.get("/").status_code == 200
@@ -89,3 +90,11 @@ def test_console_api_overview_search_graph_and_adrs(tmp_path: Path) -> None:
     # Unknown preset returns 404 (whitelist enforcement)
     assert client.post("/api/services/rm-rf/start").status_code == 404
     assert client.post("/api/checks/arbitrary/run").status_code == 404
+
+    # HTML form Content-Type POST is blocked against cross-site form CSRF
+    form_post = client.post(
+        "/api/services/backend_api/start",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        content="a=1",
+    )
+    assert form_post.status_code == 403

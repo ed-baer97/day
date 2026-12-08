@@ -174,6 +174,12 @@ def create_console_app(
             if host_only not in {"localhost", "127.0.0.1", "::1"}:
                 return JSONResponse(status_code=403, content={"detail": "Untrusted Host header blocked"})
         if request.method == "POST":
+            ctype = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+            if ctype in {"application/x-www-form-urlencoded", "multipart/form-data", "text/plain"}:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Form-encoded POST blocked (JSON required)"},
+                )
             sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
             if sec_fetch == "cross-site":
                 return JSONResponse(status_code=403, content={"detail": "Cross-site POST blocked"})

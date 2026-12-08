@@ -34,7 +34,7 @@ def test_four_owners_import_boundaries() -> None:
         assert not mod.startswith(forbidden_storage), f"storage.py импортирует запрещённый модуль {mod}"
 
     forbidden_vps_client = ("serial", "agzs_edge.serial_link", "agzs_edge.psu_controller", "agzs_edge.service")
-    for filename in ("sync.py", "updater.py"):
+    for filename in ("sync.py", "updater.py", "update_state.py", "release_client.py"):
         for mod in _imported_modules(AGZS_PKG / filename):
             assert not mod.startswith(forbidden_vps_client), f"{filename} импортирует запрещённый модуль {mod}"
 

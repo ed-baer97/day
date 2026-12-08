@@ -1,6 +1,5 @@
 """LPG batch and digital trail events."""
 
-import enum
 import uuid
 from datetime import datetime
 
@@ -9,26 +8,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-
-
-class BatchStatus(str, enum.Enum):
-    formed = "formed"
-    in_transit = "in_transit"
-    delivered = "delivered"
-    partially_sold = "partially_sold"
-    closed = "closed"
-
-
-class TrailNodeType(str, enum.Enum):
-    supplier = "supplier"
-    factory = "factory"
-    batch = "batch"
-    truck = "truck"
-    route = "route"
-    station = "station"
-    tank = "tank"
-    dispense = "dispense"
-    sale = "sale"
+from app.domain.trail import BatchStatus, TrailNodeType
 
 
 class Batch(Base):

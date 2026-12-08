@@ -47,6 +47,7 @@ _FORBIDDEN_HOSTS = {
     "db",
     "api",
     "web",
+    "nginx",
     "postgres",
     "redis",
 }

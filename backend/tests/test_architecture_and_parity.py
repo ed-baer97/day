@@ -22,8 +22,21 @@ BACKEND_APP = Path(__file__).resolve().parents[1] / "app"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _resolve_relative_import(path: Path, level: int, module: str | None) -> str:
+    rel_parts = list(path.relative_to(BACKEND_APP.parent).with_suffix("").parts)
+    if path.name == "__init__.py":
+        pkg_parts = rel_parts[:-1]
+    else:
+        pkg_parts = rel_parts[:-1]
+    up = max(0, level - 1)
+    base_parts = pkg_parts[: max(0, len(pkg_parts) - up)]
+    if module:
+        return ".".join([*base_parts, module])
+    return ".".join(base_parts)
+
+
 def _imported_modules(path: Path) -> list[tuple[str, bool]]:
-    """Возвращает [(module_name, inside_function)] по AST файла."""
+    """Возвращает [(module_name, inside_function)] по AST файла (включая относительные импорты)."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found: list[tuple[str, bool]] = []
 
@@ -32,8 +45,17 @@ def _imported_modules(path: Path) -> list[tuple[str, bool]]:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 found.append((alias.name, in_func))
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            found.append((node.module, in_func))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level and node.level > 0:
+                base_mod = _resolve_relative_import(path, node.level, node.module)
+                if node.module:
+                    found.append((base_mod, in_func))
+                else:
+                    for alias in node.names:
+                        target = f"{base_mod}.{alias.name}" if base_mod else alias.name
+                        found.append((target, in_func))
+            elif node.module:
+                found.append((node.module, in_func))
         for child in ast.iter_child_nodes(node):
             _walk(child, next_in_func)
 
@@ -42,8 +64,8 @@ def _imported_modules(path: Path) -> list[tuple[str, bool]]:
 
 
 def test_domain_layer_has_no_framework_schema_or_service_imports():
-    forbidden = ("fastapi", "sqlalchemy", "app.schemas", "app.services", "app.models", "app.routers", "app.config")
-    for path in sorted((BACKEND_APP / "domain").glob("*.py")):
+    forbidden = ("fastapi", "sqlalchemy", "pydantic", "app.schemas", "app.services", "app.models", "app.routers", "app.config", "app.database")
+    for path in sorted((BACKEND_APP / "domain").rglob("*.py")):
         for mod, _ in _imported_modules(path):
             assert not mod.startswith(forbidden), f"{path.name} импортирует запрещённый модуль {mod}"
 
@@ -51,7 +73,7 @@ def test_domain_layer_has_no_framework_schema_or_service_imports():
 def test_services_do_not_import_fastapi():
     for path in sorted((BACKEND_APP / "services").rglob("*.py")):
         for mod, _ in _imported_modules(path):
-            assert not mod.startswith("fastapi"), f"{path.name} импортирует {mod}"
+            assert not mod.startswith(("fastapi", "starlette", "app.routers")), f"{path.name} импортирует {mod}"
 
 
 def test_postgres_adapter_does_not_import_memory_adapters_or_shelly():
@@ -60,16 +82,38 @@ def test_postgres_adapter_does_not_import_memory_adapters_or_shelly():
         "app.services.batch_book",
         "app.services.catalog",
         "app.services.device_ingest",
+        "app.services.edge_fleet_memory",
         "app.services.event_log",
         "app.services.station_accounts",
         "app.services.shift_book",
         "app.services.memory_account",
         "app.services.shelly_link",
     )
-    pg_paths = [BACKEND_APP / "services" / "postgres_account.py", *sorted((BACKEND_APP / "services" / "pg").glob("*.py"))]
+    pg_paths = [BACKEND_APP / "services" / "postgres_account.py", *sorted((BACKEND_APP / "services" / "pg").rglob("*.py"))]
     for pg_path in pg_paths:
         for mod, _ in _imported_modules(pg_path):
             assert not mod.startswith(forbidden), f"{pg_path.name} импортирует {mod}"
+
+
+def test_memory_adapters_do_not_import_sqlalchemy_or_orm_models():
+    forbidden = ("sqlalchemy", "app.models", "app.database", "app.services.postgres_account", "app.services.pg")
+    mem_names = (
+        "balance_log.py",
+        "batch_book.py",
+        "catalog.py",
+        "device_ingest.py",
+        "edge_fleet_memory.py",
+        "event_log.py",
+        "memory_account.py",
+        "memory_state.py",
+        "shelly_link.py",
+        "shift_book.py",
+        "station_accounts.py",
+    )
+    for name in mem_names:
+        mem_path = BACKEND_APP / "services" / name
+        for mod, _ in _imported_modules(mem_path):
+            assert not mod.startswith(forbidden), f"{mem_path.name} импортирует {mod}"
 
 
 def test_device_ingest_has_no_deferred_in_function_imports():
@@ -79,7 +123,7 @@ def test_device_ingest_has_no_deferred_in_function_imports():
 
 
 def test_routers_do_not_import_other_routers_except_deps():
-    for path in sorted((BACKEND_APP / "routers").glob("*.py")):
+    for path in sorted((BACKEND_APP / "routers").rglob("*.py")):
         if path.name in ("__init__.py", "deps.py"):
             continue
         for mod, _ in _imported_modules(path):

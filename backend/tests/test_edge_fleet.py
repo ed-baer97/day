@@ -477,3 +477,26 @@ def test_edge_fleet_postgres_persistence_across_memory_reset(monkeypatch):
     assert fleet.total_nodes == 1
     assert fleet.outdated_nodes == 1
     assert fleet.nodes[0].station_code == "AGZS-PG-01"
+
+
+def test_postgres_settings_reject_unsigned_release_publication(monkeypatch):
+    """При боевом ACCOUNT_STORE=postgres без ключей подписи и без внешней подписи публикация релиза отклоняется."""
+    monkeypatch.setenv("ACCOUNT_STORE", "postgres")
+    monkeypatch.setenv("EDGE_RELEASE_PRIVATE_KEY", "")
+    monkeypatch.setenv("EDGE_RELEASE_PUBLIC_KEY", "")
+    monkeypatch.setenv("EDGE_RELEASE_SIGNING_KEY", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ValidationError) as exc:
+            put_edge_release(
+                EdgeReleaseManifest(
+                    version="0.8.0",
+                    artifact_url="/releases/agzs_edge-0.8.0.whl",
+                    sha256="a" * 64,
+                    channel="ring2",
+                ),
+                _="admin",
+            )
+        assert exc.value.status_code == 422
+    finally:
+        get_settings.cache_clear()

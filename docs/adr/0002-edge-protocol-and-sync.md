@@ -15,9 +15,9 @@
    - Каждая закрытая заправка атомарно пишется в локальную `SQLite WAL` (`EdgeDatabase` в `storage.py`) и в таблицу `outbox_queue`.
    - `OutboxSyncWorker` (`sync.py`) отправляет события на `POST /api/v1/ingest/dispense` или пакетно на `/api/v1/ingest/dispenses/batch` (`MAX_BATCH_SIZE = 200`) с заголовком `X-Device-Token`. Повторная отправка с тем же `external_txn_id` идемпотентна (`duplicate: true`).
 3. **Табло смены без прав администратора:** `monitor.py` (`monitor --kiosk` на `/dev/tty1`) открывает SQLite в режиме `read_only=True` и отображает статистику смены и баннер состояния обновления.
-4. **Безопасные автообновления (`updater.py`, `release_signing.py`):**
+4. **Безопасные автообновления (`updater.py`, `release_client.py`, `update_state.py`, `release_signing.py`):**
    - Манифест релиза с VPS проверяется криптографической подписью (`Ed25519` / `HMAC-SHA256`) и контрольной суммой `SHA-256` артефакта; поддерживаются каналы обновлений (rings).
-   - Установка выполняется только при простое колонок (`is_idle_for_update`), с координацией блокировки кнопок через `station_edge_update_state.json` и автоматическим откатом при сбое.
+   - Установка выполняется только при простое колонок (`is_idle_for_update`), с координацией блокировки кнопок через `station_edge_update_state.json` (`update_state.py`) и автоматическим откатом при сбое.
 
 ## Последствия и инварианты
 

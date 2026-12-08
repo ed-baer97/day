@@ -38,16 +38,14 @@ from app.services.account import (
     accept_levels_batch,
     accept_receipt,
     bind_calibration,
-    record_truck_position,
-    set_calibration,
-    tank_by_token,
-    tank_state,
-)
-from app.services.edge_fleet import (
     fleet_summary,
     get_release_for_station,
     publish_release,
     record_heartbeat,
+    record_truck_position,
+    set_calibration,
+    tank_by_token,
+    tank_state,
 )
 from app.services.ingest_auth import (
     IngestCaller,

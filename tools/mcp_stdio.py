@@ -47,7 +47,7 @@ def read_message(
         stripped = raw_line.strip()
         if not stripped:
             continue
-        if stripped.startswith(b"{"):
+        if stripped.startswith((b"{", b"[")):
             try:
                 return json.loads(stripped.decode("utf-8")), False
             except (json.JSONDecodeError, UnicodeDecodeError) as exc:

@@ -8,7 +8,7 @@ import type { AppScreen } from "../route";
 import type { AdminSession } from "../session";
 import { MenuButton } from "./menu";
 
-export type { AppScreen } from "../route";
+export type { AppScreen };
 
 export interface NetworkStats {
   litersSum: number;

@@ -1100,6 +1100,69 @@ def test_restore_pump_buttons_retries_after_partial_error(tmp_path: Path) -> Non
     assert link.param_calls == ["000016", "000016"]
 
 
+def test_restore_pump_buttons_verifies_016_even_with_legacy_lock_reset_mode(tmp_path: Path) -> None:
+    """Даже при legacy pump_buttons_mode='lock-reset' восстановление шлёт 000016 (не блокируя СБРОС) и завершает проверку при 0x70 без 5 ложных повторов."""
+    from agzs_edge.iskra import CMD_TEST_ASCII, ETX, SOH, STX, compute_bcc
+
+    def _live_05(byte17: int) -> bytes:
+        body = (
+            b"01"
+            + bytes([CMD_TEST_ASCII, STX])
+            + b"007200"
+            + b"000000"
+            + bytes([byte17, 0x8A])
+            + b"05"
+            + bytes([ETX])
+        )
+        return bytes([SOH]) + body + bytes([compute_bcc(body, "xor")])
+
+    frame_all_locked = _live_05(0x10)
+    frame_enabled = _live_05(0x70)
+
+    class _LegacyModeLink:
+        def __init__(self) -> None:
+            self.poll_calls = 0
+            self.param_calls: list[str] = []
+
+        def open(self) -> None:
+            return
+
+        def close(self) -> None:
+            return
+
+        def poll_test(self, address: int, *, checksum_mode: str | None = None) -> PollRawResult:
+            del checksum_mode
+            self.poll_calls += 1
+            raw = frame_all_locked if self.poll_calls == 1 else frame_enabled
+            return PollRawResult(address=address, request_bytes=b"req", response_bytes=raw)
+
+        def send_command(self, address: int, request: bytes) -> PollRawResult:
+            if request[3] == CMD_PARAMS_ASCII:
+                self.param_calls.append(request[5:11].decode("ascii"))
+            return PollRawResult(address=address, request_bytes=request, response_bytes=frame_enabled)
+
+    settings = EdgeSettings(
+        source_mode="serial",
+        pump_addresses=(1,),
+        poll_interval_sec=0.0,
+        read_only=False,
+        lock_buttons_on_update=True,
+        pump_buttons_mode="lock-reset",
+        db_path=tmp_path / "lock_reset_buttons.db",
+        sync_enabled=False,
+    )
+    link = _LegacyModeLink()
+    svc = StationEdgeService(settings, link=link, db=EdgeDatabase(settings.db_path))
+    svc._restore_buttons_pending = True  # noqa: SLF001
+
+    svc.poll_cycle_once()  # отправляет 000016, не блокируя СБРОС
+    assert link.param_calls == ["000016"]
+
+    svc.poll_cycle_once()  # кадр 0x70 совпадает с фактически отправленным 000016 -> повторов нет
+    assert link.param_calls == ["000016"]
+    assert not svc._buttons_verify_pending  # noqa: SLF001
+
+
 def test_write_update_state_refreshes_updated_at_and_never_touches_serial_port(tmp_path: Path) -> None:
     """write_update_state обновляет updated_at после replace(), а апдейтер ждёт buttons_locked от службы serve без COM-порта."""
     from dataclasses import replace

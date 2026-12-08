@@ -5,24 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID
 
-from app.models.batch import TrailNodeType
-
-
-TRAIL_CHAIN = [
-    TrailNodeType.supplier,
-    TrailNodeType.factory,
-    TrailNodeType.batch,
-    TrailNodeType.truck,
-    TrailNodeType.route,
-    TrailNodeType.station,
-    TrailNodeType.tank,
-    TrailNodeType.dispense,
-    TrailNodeType.sale,
-]
-
-
-def trail_chain_labels() -> list[str]:
-    return [n.value for n in TRAIL_CHAIN]
+from app.domain.trail import TRAIL_CHAIN, TrailNodeType, trail_chain_labels
 
 
 def make_trail_event_payload(
@@ -48,3 +31,11 @@ def make_trail_event_payload(
         "lon": lon,
         "occurred_at": occurred_at or datetime.now(timezone.utc),
     }
+
+
+__all__ = [
+    "TRAIL_CHAIN",
+    "TrailNodeType",
+    "make_trail_event_payload",
+    "trail_chain_labels",
+]

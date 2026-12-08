@@ -148,7 +148,7 @@ class StationEdgeService:
                 frame = self._last_frame_by_addr.get(addr)
                 if frame is None or not frame.is_v310_status:
                     self._buttons_verify_pending.discard(addr)
-                elif self._buttons_match_target_mode(frame, self.settings.pump_buttons_mode):
+                elif self._buttons_match_target_mode(frame, "enable"):
                     self._buttons_verify_pending.discard(addr)
             if not self._buttons_verify_pending and not self._restore_buttons_pending:
                 self._buttons_restore_attempts = 0
@@ -161,7 +161,7 @@ class StationEdgeService:
                 for addr in self.settings.pump_addresses
                 if not self._buttons_match_target_mode(
                     self._last_frame_by_addr.get(addr),
-                    self.settings.pump_buttons_mode,
+                    "enable",
                 )
             )
         elif self._buttons_verify_pending:

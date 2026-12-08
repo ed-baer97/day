@@ -124,8 +124,8 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, "редиректы Shelly запрещены", headers, fp)
 
 
-def _assert_safe_resolved_host(host: str) -> None:
-    """Проверяет DNS-резолв хоста Shelly перед HTTP-запросом (защита от SSRF/DNS-rebinding)."""
+def _resolve_safe_host(host: str) -> tuple[str, int]:
+    """Резолвит хост Shelly один раз и проверяет все IP-адреса (защита от SSRF и TOCTOU DNS-rebinding)."""
     hostname, sep, port_raw = host.rpartition(":")
     if sep and port_raw.isdigit():
         target_host = hostname
@@ -139,22 +139,31 @@ def _assert_safe_resolved_host(host: str) -> None:
         raise ShellyError("нет связи с Shelly") from exc
     if not infos:
         raise ShellyError("нет связи с Shelly")
+    pinned_ip: str | None = None
     for info in infos:
         ip_str = info[4][0]
         try:
             ip_obj = ipaddress.ip_address(ip_str)
         except ValueError as exc:
             raise ShellyError("недопустимый адрес Shelly") from exc
-        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
-            ip_obj = ip_obj.ipv4_mapped
+        check_ip = ip_obj.ipv4_mapped if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None else ip_obj
         if (
-            ip_obj.is_loopback
-            or ip_obj.is_unspecified
-            or ip_obj.is_link_local
-            or ip_obj.is_multicast
-            or ip_obj.is_reserved
+            check_ip.is_loopback
+            or check_ip.is_unspecified
+            or check_ip.is_link_local
+            or check_ip.is_multicast
+            or check_ip.is_reserved
         ):
             raise ShellyError("недопустимый внутренний или служебный IP-адрес Shelly")
+        if pinned_ip is None:
+            pinned_ip = f"[{ip_str}]" if isinstance(ip_obj, ipaddress.IPv6Address) else ip_str
+    assert pinned_ip is not None
+    return pinned_ip, port
+
+
+def _assert_safe_resolved_host(host: str) -> None:
+    """Проверяет DNS-резолв хоста Shelly перед HTTP-запросом (защита от SSRF/DNS-rebinding)."""
+    _resolve_safe_host(host)
 
 
 class HttpShelly:
@@ -166,12 +175,13 @@ class HttpShelly:
         )
 
     def call(self, host: str, method: str, params: dict | None = None) -> dict:
-        _assert_safe_resolved_host(host)
+        pinned_ip, port = _resolve_safe_host(host)
+        connect_netloc = pinned_ip if port == 80 else f"{pinned_ip}:{port}"
         body = json.dumps({"id": 1, "method": method, "params": params or {}}).encode()
         request = urllib.request.Request(
-            f"http://{host}/rpc",
+            f"http://{connect_netloc}/rpc",
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "Host": host},
             method="POST",
         )
         try:

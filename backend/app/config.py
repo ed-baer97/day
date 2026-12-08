@@ -109,6 +109,9 @@ class Settings(BaseSettings):
         for env_name, raw_tok in (
             ("INGEST_TOKEN", self.ingest_token),
             ("GPS_INGEST_TOKEN", self.gps_ingest_token),
+            ("EDGE_RELEASE_PRIVATE_KEY", self.edge_release_private_key),
+            ("EDGE_RELEASE_PUBLIC_KEY", self.edge_release_public_key),
+            ("EDGE_RELEASE_SIGNING_KEY", self.edge_release_signing_key),
         ):
             tok = raw_tok.strip()
             if tok and (tok == "change-me" or tok.lower().startswith("replace-with-")):
@@ -116,6 +119,12 @@ class Settings(BaseSettings):
                     f"Небезопасный {env_name} для ACCOUNT_STORE=postgres: "
                     f"замените шаблонное значение в .env"
                 )
+        hmac_rel_key = self.edge_release_signing_key.strip()
+        if hmac_rel_key and len(hmac_rel_key) < 16:
+            raise RuntimeError(
+                "Небезопасный EDGE_RELEASE_SIGNING_KEY для ACCOUNT_STORE=postgres: "
+                "длина секрета должна быть не менее 16 символов"
+            )
 
 
 @lru_cache

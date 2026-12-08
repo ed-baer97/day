@@ -1,9 +1,14 @@
 import { screenFor } from "../access";
-import { ADMIN_SECTIONS } from "../pages/admin/types";
 import type { AdminRouteTab, AppScreen } from "../route";
 import type { AdminSession } from "../session";
 import { DrawerClose } from "./menu";
-import { cabinetSections, stationCabinetTabs, type DashSection, type StationTab } from "./sections";
+import {
+  ADMIN_SECTIONS,
+  cabinetSections,
+  stationCabinetTabs,
+  type DashSection,
+  type StationTab,
+} from "./sections";
 
 export default function SideNav({
   session,

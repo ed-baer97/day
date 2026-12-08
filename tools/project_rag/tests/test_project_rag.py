@@ -512,19 +512,24 @@ def test_install_git_hooks_and_portable_mcp_launcher(mini_repo: Path, tmp_path: 
     cursor_cfg = json.loads(config_paths[1].read_text(encoding="utf-8"))["mcpServers"][
         "lpg-project-rag"
     ]
+    assert server_cfg["cwd"] == "."
     assert cursor_cfg["args"] == server_cfg["args"]
 
     env = os.environ.copy()
-    env["PROJECT_RAG_ROOT"] = str(mini_repo)
+    env.pop("PLUGIN_ROOT", None)
+    env.pop("CLAUDE_PLUGIN_ROOT", None)
+    # Unexpanded IDE variable must be ignored safely while cwd="." resolves from plugin dir
+    env["PROJECT_RAG_ROOT"] = "${workspaceFolder}"
+    env["PROJECT_RAG_DB"] = str(mini_repo / ".rag" / "index.db")
     env["PROJECT_RAG_EMBEDDER"] = "hash"
-    env["PLUGIN_ROOT"] = str(repo_root / ".agents" / "plugins" / "lpg-project-rag")
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
 
-    # Run from a subdirectory (and rely on PLUGIN_ROOT/cwd parents) to verify portable resolution
+    plugin_dir = repo_root / ".agents" / "plugins" / "lpg-project-rag"
+    resolved_cwd = (plugin_dir / server_cfg["cwd"]).resolve()
     proc = subprocess.Popen(
         [sys.executable, *server_cfg["args"]],
-        cwd=str(repo_root / ".agents" / "plugins" / "lpg-project-rag"),
+        cwd=str(resolved_cwd),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -557,6 +562,12 @@ def test_install_git_hooks_and_portable_mcp_launcher(mini_repo: Path, tmp_path: 
         proc.stdin.flush()
         tools_resp = json.loads(proc.stdout.readline().decode("utf-8"))
         assert "rag_search" in {t["name"] for t in tools_resp["result"]["tools"]}
+
+        # NDJSON batch array [...] must not fall into Content-Length header parsing
+        proc.stdin.write((json.dumps([{"jsonrpc": "2.0", "id": 3, "method": "ping"}]) + "\n").encode("utf-8"))
+        proc.stdin.flush()
+        batch_resp = json.loads(proc.stdout.readline().decode("utf-8"))
+        assert batch_resp["error"]["code"] == -32600
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)

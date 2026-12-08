@@ -27,6 +27,12 @@ from app.services.batch_book import (
     list_batches,
     update_batch_status,
 )
+from app.services.edge_fleet_memory import (
+    fleet_summary,
+    get_release_for_station,
+    publish_release,
+    record_heartbeat,
+)
 from app.services.catalog import (
     create_station,
     create_truck,
@@ -295,10 +301,12 @@ __all__ = [
     "delete_tank_device",
     "delete_truck",
     "detach_station_user",
+    "fleet_summary",
     "get_batch_by_code",
     "get_batch_by_id",
     "get_discrepancy_event",
     "get_open_shift",
+    "get_release_for_station",
     "get_shift",
     "get_station",
     "get_tank_device",
@@ -324,6 +332,8 @@ __all__ = [
     "list_tank_devices",
     "list_trucks",
     "open_shift",
+    "publish_release",
+    "record_heartbeat",
     "record_reconcile",
     "register_tank",
     "resolve_discrepancy_event",

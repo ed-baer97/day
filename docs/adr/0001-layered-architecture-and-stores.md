@@ -15,9 +15,10 @@
 ## Решение
 
 1. **Строгое разделение слоёв:**
-   - `backend/app/domain/` — чистая доменная логика (`tank_book.py`, `balance.py`, `calibration.py`, `entities.py`, `errors.py`, `policy.py`, `access.py`, `shifts.py`). Не импортирует `fastapi`, `sqlalchemy`, `app.schemas`, `app.services`, `app.models`, `app.routers`, `app.config`.
-   - `backend/app/services/account.py` — порт учёта и сервисная оркестрация над адаптерами `memory_account.py` и `postgres_account.py` (выбор через `account_mode.py`). Сервисный слой не импортирует `fastapi`.
-   - `postgres_account.py` полностью изолирован от модулей memory-хранилища (`catalog`, `device_ingest`, `batch_book`, `station_accounts`, `shift_book`, `memory_account`, `shelly_link`).
+   - `backend/app/domain/` — чистая доменная логика (`tank_book.py`, `balance.py`, `calibration.py`, `entities.py`, `errors.py`, `policy.py`, `access.py`, `shifts.py`, `trail.py`, `edge_release.py`). Не импортирует `fastapi`, `sqlalchemy`, `pydantic`, `app.schemas`, `app.services`, `app.models`, `app.routers`, `app.config`, `app.database`.
+   - `backend/app/services/account.py` — единый порт учёта и сервисная оркестрация над адаптерами `memory_account.py` и `postgres_account.py` (`services/pg/{catalog,ingest,balance,batches,shifts,users,edge_fleet,snapshot}.py`), включая реестр OTA-релизов `edge_fleet`. Сервисный слой не импортирует `fastapi`, `starlette` и `app.routers`.
+   - Memory-адаптеры (`catalog`, `device_ingest`, `batch_book`, `balance_log`, `station_accounts`, `shift_book`, `edge_fleet_memory`, `memory_account`, `shelly_link`) не импортируют `sqlalchemy`, `app.models` и `app.database` (движок SQLAlchemy в `database.py` создаётся лениво только при обращении к БД).
+   - `postgres_account.py` и `services/pg/*` полностью изолированы от модулей memory-хранилища.
    - Роутеры `backend/app/routers/*` не импортируют другие роутеры напрямую (кроме `app.routers.deps`).
 2. **Единые доменные ошибки:** бизнес-исключения наследуются от `DomainError` (`NotFoundError`, `ValidationError`, `ConflictError`, `ForbiddenError`, `CalibrationRequired`) и централизованно транслируются в HTTP-ответы в `app/main.py`.
 3. **Принцип баланса резервуара (`domain/balance.py`, `domain/tank_book.py`):**

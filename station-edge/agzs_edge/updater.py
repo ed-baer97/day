@@ -7,8 +7,6 @@
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import json
 import logging
 import os
 import re
@@ -17,16 +15,27 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
 from agzs_edge import __version__
-from agzs_edge.config import EdgeSettings, MAX_PUMP_ADDRESS, validate_vps_url
+from agzs_edge.config import EdgeSettings
+from agzs_edge.release_client import (
+    _MAX_ARTIFACT_BYTES,  # noqa: F401
+    _SameOriginRedirectHandler,  # noqa: F401
+    _url_origin,  # noqa: F401
+    ReleaseManifest,
+    compute_sha256,
+    download_release_artifact,
+    fetch_release_manifest,
+    is_newer_version,
+    report_edge_heartbeat,
+    resolve_safe_artifact_url,
+    verify_sha256,
+)
 from agzs_edge.release_signing import (
     CANONICAL_VERSION,
     ED25519_PREFIX,
@@ -39,27 +48,17 @@ from agzs_edge.release_signing import (
     verify_release_signature,
 )
 from agzs_edge.storage import EdgeDatabase
-from agzs_edge.sync import send_vps_request
+from agzs_edge.update_state import (
+    UpdateProgressState,
+    clear_update_state,
+    read_update_state,
+    update_state_path,
+    write_update_state,
+)
 
 logger = logging.getLogger(__name__)
 
 _CURRENT_WHEEL_POINTER = "current_wheel.txt"
-_UPDATE_STATE_FILENAME = "station_edge_update_state.json"
-
-
-@dataclass(frozen=True)
-class ReleaseManifest:
-    """Манифест целевого релиза station-edge, полученный с центрального VPS."""
-
-    version: str
-    artifact_url: str = ""
-    sha256: str = ""
-    channel: str = "stable"
-    min_version: str | None = None
-    notes: str = ""
-    signature: str | None = None
-    update_required: bool = False
-    published: bool = True
 
 
 @dataclass(frozen=True)
@@ -71,333 +70,6 @@ class UpdateResult:
     target_version: str
     message: str
     artifact_path: Path | None = None
-
-
-@dataclass(frozen=True)
-class UpdateProgressState:
-    """Персистентное состояние процесса обновления (для /dev/tty1 и возобновления после сбоя питания)."""
-
-    in_progress: bool
-    phase: str  # downloading | waiting_idle | installing | restarting | recovering | completed | failed
-    current_version: str
-    target_version: str
-    channel: str
-    message: str
-    artifact_url: str = ""
-    sha256: str = ""
-    min_version: str = ""
-    signature: str = ""
-    artifact_path: str = ""
-    previous_wheel: str = ""
-    interrupted_count: int = 0
-    updated_at: str = ""
-    buttons_locked: bool = False
-
-
-def update_state_path(settings: EdgeSettings) -> Path:
-    """Возвращает путь к файлу состояния обновления рядом с локальной БД."""
-    return settings.db_path.parent / _UPDATE_STATE_FILENAME
-
-
-def read_update_state(settings: EdgeSettings) -> UpdateProgressState | None:
-    """Безопасно читает состояние обновления (в режиме только чтения без прав администратора)."""
-    path = update_state_path(settings)
-    if not path.is_file():
-        return None
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    if not isinstance(raw, dict):
-        return None
-    try:
-        return UpdateProgressState(
-            in_progress=bool(raw.get("in_progress", False)),
-            phase=str(raw.get("phase") or ""),
-            current_version=str(raw.get("current_version") or ""),
-            target_version=str(raw.get("target_version") or ""),
-            channel=str(raw.get("channel") or "stable"),
-            message=str(raw.get("message") or ""),
-            artifact_url=str(raw.get("artifact_url") or ""),
-            sha256=str(raw.get("sha256") or ""),
-            min_version=str(raw.get("min_version") or ""),
-            signature=str(raw.get("signature") or ""),
-            artifact_path=str(raw.get("artifact_path") or ""),
-            previous_wheel=str(raw.get("previous_wheel") or ""),
-            interrupted_count=int(raw.get("interrupted_count", 0) or 0),
-            updated_at=str(raw.get("updated_at") or ""),
-            buttons_locked=bool(raw.get("buttons_locked", False)),
-        )
-    except Exception:
-        return None
-
-
-def write_update_state(settings: EdgeSettings, state: UpdateProgressState) -> None:
-    """Атомарно записывает состояние обновления на диск (переживает отключение питания)."""
-    path = update_state_path(settings)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    stamped = UpdateProgressState(
-        in_progress=state.in_progress,
-        phase=state.phase,
-        current_version=state.current_version,
-        target_version=state.target_version,
-        channel=state.channel,
-        message=state.message,
-        artifact_url=state.artifact_url,
-        sha256=state.sha256,
-        min_version=state.min_version,
-        signature=state.signature,
-        artifact_path=state.artifact_path,
-        previous_wheel=state.previous_wheel,
-        interrupted_count=state.interrupted_count,
-        updated_at=datetime.now(timezone.utc).isoformat(),
-        buttons_locked=state.buttons_locked,
-    )
-    tmp_fd, tmp_raw = tempfile.mkstemp(prefix=".update_state_", suffix=".tmp", dir=path.parent)
-    tmp_path = Path(tmp_raw)
-    try:
-        with os.fdopen(tmp_fd, "w", encoding="utf-8") as fh:
-            fh.write(json.dumps(asdict(stamped), ensure_ascii=False, indent=2))
-        with contextlib.suppress(OSError):
-            os.chmod(tmp_path, 0o644)
-        tmp_path.replace(path)
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
-
-
-def clear_update_state(settings: EdgeSettings) -> None:
-    """Снимает флаг активного обновления (возвращает монитор tty1 к обычному табло)."""
-    with contextlib.suppress(OSError):
-        update_state_path(settings).unlink(missing_ok=True)
-
-
-def is_newer_version(current: str, candidate: str) -> bool:
-    """Возвращает True, если версия candidate новее current."""
-    if not candidate.strip():
-        return False
-    return parse_version_tuple(candidate) > parse_version_tuple(current)
-
-
-def compute_sha256(file_path: Path) -> str:
-    """Вычисляет SHA-256 хэш файла в hex (нижний регистр)."""
-    digest = hashlib.sha256()
-    with file_path.open("rb") as fh:
-        while chunk := fh.read(65_536):
-            digest.update(chunk)
-    return digest.hexdigest().lower()
-
-
-def verify_sha256(file_path: Path, expected_sha256: str) -> bool:
-    """Проверяет соответствие SHA-256 файла ожидаемому хэшу."""
-    expected = expected_sha256.strip().lower()
-    if not expected or expected == "0" * 64 or not file_path.is_file():
-        return False
-    return compute_sha256(file_path) == expected
-
-
-def _url_origin(url: str) -> tuple[str, str, int]:
-    parsed = urllib.parse.urlsplit(url.strip())
-    scheme = parsed.scheme.lower()
-    host = (parsed.hostname or "").lower()
-    port = parsed.port
-    if port is None:
-        port = 443 if scheme == "https" else 80
-    return scheme, host, port
-
-
-def resolve_safe_artifact_url(
-    vps_base_url: str,
-    artifact_url: str,
-    *,
-    allow_insecure_http: bool = False,
-) -> str:
-    """Разрешает только относительный путь (/releases/...) или тот же origin, что и VPS."""
-    safe_base = validate_vps_url(vps_base_url, allow_insecure_http=allow_insecure_http)
-    raw = (artifact_url or "").strip()
-    if not raw:
-        raise ValueError("пустой URL артефакта релиза")
-    if raw.startswith("//"):
-        raise ValueError(f"небезопасный protocol-relative URL артефакта: {artifact_url}")
-    if raw.startswith("/"):
-        return f"{safe_base}{raw}"
-    validate_vps_url(raw, allow_insecure_http=allow_insecure_http)
-    if _url_origin(raw) != _url_origin(safe_base):
-        raise ValueError(
-            f"URL артефакта указывает на чужой хост ({_url_origin(raw)[1]} != {_url_origin(safe_base)[1]})"
-        )
-    return raw
-
-
-class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def __init__(self, expected_origin: tuple[str, str, int]) -> None:
-        super().__init__()
-        self._expected_origin = expected_origin
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = urllib.parse.urljoin(req.full_url, newurl)
-        if _url_origin(target) != self._expected_origin:
-            raise ValueError(f"Перенаправление скачивания артефакта на чужой адрес запрещено: {target}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-def fetch_release_manifest(
-    vps_base_url: str,
-    device_token: str,
-    *,
-    station_code: str,
-    current_version: str,
-    channel: str = "stable",
-    outbox_pending: int = 0,
-    allow_insecure_http: bool = False,
-    timeout_sec: float = 10.0,
-) -> ReleaseManifest:
-    """Запрашивает манифест целевого релиза с центрального сервера."""
-    query = urllib.parse.urlencode(
-        {
-            "channel": channel,
-            "station_code": station_code,
-            "current_version": current_version,
-            "outbox_pending": str(max(0, outbox_pending)),
-        }
-    )
-    res = send_vps_request(
-        vps_base_url,
-        f"/api/v1/ingest/edge/release?{query}",
-        device_token,
-        method="GET",
-        allow_insecure_http=allow_insecure_http,
-        timeout_sec=timeout_sec,
-    )
-    if not res.ok:
-        raise RuntimeError(res.error_text or "Ошибка связи с VPS при проверке релиза")
-
-    data = json.loads(res.response_text)
-    if not isinstance(data, dict):
-        raise ValueError("Некорректный JSON-манифест релиза от VPS")
-
-    published = bool(data.get("published", True))
-    if not published or not str(data.get("version") or "").strip():
-        return ReleaseManifest(
-            version="",
-            artifact_url="",
-            sha256="",
-            channel=str(data.get("channel") or channel),
-            min_version=None,
-            notes=str(data.get("notes") or ""),
-            signature=None,
-            update_required=False,
-            published=False,
-        )
-
-    artifact_url = resolve_safe_artifact_url(
-        vps_base_url,
-        str(data.get("artifact_url") or ""),
-        allow_insecure_http=allow_insecure_http,
-    )
-    raw_sig = data.get("signature")
-    return ReleaseManifest(
-        version=str(data["version"]),
-        artifact_url=artifact_url,
-        sha256=str(data["sha256"]),
-        channel=str(data.get("channel") or channel),
-        min_version=data.get("min_version"),
-        notes=str(data.get("notes") or ""),
-        signature=str(raw_sig) if raw_sig is not None else None,
-        update_required=bool(data.get("update_required", False)),
-        published=True,
-    )
-
-
-def report_edge_heartbeat(
-    vps_base_url: str,
-    device_token: str,
-    *,
-    station_code: str,
-    station_id: str,
-    current_version: str,
-    channel: str,
-    outbox_pending: int,
-    active_pumps: int,
-    update_status: str,
-    last_error: str | None = None,
-    allow_insecure_http: bool = False,
-    timeout_sec: float = 10.0,
-) -> bool:
-    """Отправляет на центральный VPS версию узла, очередь outbox и статус обновления."""
-    payload = {
-        "station_code": station_code,
-        "station_id": station_id or None,
-        "current_version": current_version,
-        "channel": channel,
-        "outbox_pending": max(0, int(outbox_pending)),
-        "active_pumps": max(0, min(MAX_PUMP_ADDRESS, int(active_pumps))),
-        "update_status": update_status,
-        "last_error": last_error[:1024] if last_error else None,
-    }
-    res = send_vps_request(
-        vps_base_url,
-        "/api/v1/ingest/edge/heartbeat",
-        device_token,
-        method="POST",
-        body_text=json.dumps(payload, ensure_ascii=False),
-        allow_insecure_http=allow_insecure_http,
-        timeout_sec=timeout_sec,
-    )
-    if not res.ok:
-        logger.debug("Не удалось отправить heartbeat на VPS: %s", res.error_text)
-    return res.ok
-
-
-_MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
-
-
-def download_release_artifact(
-    artifact_url: str,
-    dest_path: Path,
-    *,
-    device_token: str = "",
-    vps_base_url: str = "",
-    allow_insecure_http: bool = False,
-    timeout_sec: float = 60.0,
-) -> Path:
-    """Атомарно скачивает артефакт (.whl) только с origin центрального VPS и без cross-origin редиректов."""
-    if vps_base_url.strip():
-        safe_url = resolve_safe_artifact_url(
-            vps_base_url, artifact_url, allow_insecure_http=allow_insecure_http
-        )
-    else:
-        safe_url = validate_vps_url(artifact_url, allow_insecure_http=allow_insecure_http)
-
-    origin = _url_origin(safe_url)
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-    if dest_path.is_symlink():
-        raise ValueError(f"Целевой путь артефакта не может быть симлинком: {dest_path}")
-    headers: dict[str, str] = {}
-    if device_token:
-        headers["X-Device-Token"] = device_token
-    req = urllib.request.Request(url=safe_url, headers=headers, method="GET")
-    opener = urllib.request.build_opener(_SameOriginRedirectHandler(origin))
-    total_written = 0
-    tmp_path: Path | None = None
-    try:
-        with opener.open(req, timeout=timeout_sec) as resp:
-            fd, tmp_name = tempfile.mkstemp(prefix=".dl_", suffix=".part", dir=str(dest_path.parent))
-            tmp_path = Path(tmp_name)
-            with os.fdopen(fd, "wb") as fh:
-                while chunk := resp.read(65_536):
-                    total_written += len(chunk)
-                    if total_written > _MAX_ARTIFACT_BYTES:
-                        raise ValueError(
-                            f"Размер артефакта превысил допустимый лимит ({_MAX_ARTIFACT_BYTES} байт)"
-                        )
-                    fh.write(chunk)
-        tmp_path.replace(dest_path)
-    except Exception:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-        raise
-    return dest_path
 
 
 def _default_installer(wheel_path: Path) -> None:

@@ -25,3 +25,13 @@ export function stationCabinetTabs(): { id: StationTab; label: string; note: str
     { id: "staff", label: "Смены", note: "Кассиры и отчёты" },
   ];
 }
+
+export type AdminTab = "stations" | "trucks" | "edge" | "reconcile" | "access";
+
+export const ADMIN_SECTIONS: { id: AdminTab; label: string; note: string }[] = [
+  { id: "stations", label: "АГЗС и оборудование", note: "Карточки, резервуары, Shelly, ТРК" },
+  { id: "trucks", label: "Автопарк", note: "Газовозы и GPS-координаты" },
+  { id: "edge", label: "Edge-узлы и OTA", note: "Станционные узлы и кольца" },
+  { id: "reconcile", label: "Сверка и инциденты", note: "Баланс книги и датчиков" },
+  { id: "access", label: "Пользователи и доступ", note: "Владельцы и токены устройств" },
+];
