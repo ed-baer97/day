@@ -739,3 +739,61 @@ def test_bridge_client_rejects_dead_pid(tmp_path: Path) -> None:
     with pytest.raises(VaultBridgeError, match="завершился"):
         client.status()
 
+
+def test_approval_manager_drops_expired_queued_request_and_idle_lock_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tools.token_vault.gui import DEFAULT_IDLE_LOCK_MINUTES, idle_lock_seconds_from_env
+
+    # 1. Проверка парсера таймаута автоблокировки GUI
+    monkeypatch.delenv("LPG_VAULT_IDLE_LOCK_MINUTES", raising=False)
+    assert idle_lock_seconds_from_env() == DEFAULT_IDLE_LOCK_MINUTES * 60.0
+    monkeypatch.setenv("LPG_VAULT_IDLE_LOCK_MINUTES", "0")
+    assert idle_lock_seconds_from_env() == 0.0
+    monkeypatch.setenv("LPG_VAULT_IDLE_LOCK_MINUTES", "15")
+    assert idle_lock_seconds_from_env() == 900.0
+    monkeypatch.setenv("LPG_VAULT_IDLE_LOCK_MINUTES", "not-a-number")
+    assert idle_lock_seconds_from_env() == DEFAULT_IDLE_LOCK_MINUTES * 60.0
+
+    # 2. Если 1-й запрос долго держит очередь и у 2-го истекает max_total_wait_sec,
+    # 2-й запрос возвращает timeout, НЕ открывает окно и НЕ создаёт session grant.
+    first_entered = threading.Event()
+    release_first = threading.Event()
+    prompted: list[str] = []
+
+    def on_prompt(req: ApprovalRequest) -> None:
+        prompted.append(req.secret_name)
+        if req.secret_name == "first/key":
+            first_entered.set()
+            release_first.wait(timeout=2.0)
+            req.resolve("allow_once")
+        else:
+            req.resolve("allow_session")
+
+    mgr = ApprovalManager(
+        prompt_callback=on_prompt,
+        approval_timeout_sec=5.0,
+        max_total_wait_sec=0.15,
+    )
+    results: dict[str, str] = {}
+
+    def run_first() -> None:
+        results["first"] = mgr.request_approval(actor="ai", action="set", secret_name="first/key")
+
+    def run_second() -> None:
+        assert first_entered.wait(timeout=2.0)
+        results["second"] = mgr.request_approval(actor="ai", action="get", secret_name="second/key")
+
+    t1 = threading.Thread(target=run_first)
+    t2 = threading.Thread(target=run_second)
+    t1.start()
+    t2.start()
+    time.sleep(0.25)
+    release_first.set()
+    t1.join(timeout=3.0)
+    t2.join(timeout=3.0)
+
+    assert results["first"] == "timeout"
+    assert results["second"] == "timeout"
+    assert prompted == ["first/key"]
+    assert mgr.list_grants() == []
+
+

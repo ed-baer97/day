@@ -469,6 +469,20 @@ def test_install_git_hooks_and_portable_mcp_launcher(mini_repo: Path, tmp_path: 
     second = _install_git_hooks(mini_repo)
     assert second["installed"] == []
 
+    # Миграция устаревшего хука без конечного маркера сохраняет пользовательский префикс
+    legacy_path = mini_repo / ".git" / "hooks" / "post-checkout"
+    legacy_path.write_text(
+        "#!/bin/sh\necho custom-hook\n# lpg-project-rag auto-index\n[ \"${3:-1}\" = \"0\" ] && exit 0\n",
+        encoding="utf-8",
+    )
+    migrated = _install_git_hooks(mini_repo)
+    assert [Path(p).name for p in migrated["installed"]] == ["post-checkout"]
+    migrated_text = legacy_path.read_text(encoding="utf-8")
+    assert "echo custom-hook" in migrated_text
+    assert "exit 0" not in migrated_text
+    assert "# /lpg-project-rag auto-index" in migrated_text
+    assert _install_git_hooks(mini_repo)["installed"] == []
+
     # Worktree .git file with commondir
     wt_repo = tmp_path / "wt_repo"
     wt_repo.mkdir()

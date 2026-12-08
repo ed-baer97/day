@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import queue
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -23,6 +25,23 @@ from tools.token_vault.store import (
     VaultNotFoundError,
     VaultStore,
 )
+
+DEFAULT_IDLE_LOCK_MINUTES = 30.0
+
+
+def idle_lock_seconds_from_env() -> float:
+    """Возвращает таймаут автоблокировки GUI в секундах из LPG_VAULT_IDLE_LOCK_MINUTES (0 = выкл)."""
+    raw = os.environ.get("LPG_VAULT_IDLE_LOCK_MINUTES", "").strip()
+    if not raw:
+        return DEFAULT_IDLE_LOCK_MINUTES * 60.0
+    try:
+        minutes = float(raw)
+    except ValueError:
+        return DEFAULT_IDLE_LOCK_MINUTES * 60.0
+    if minutes <= 0:
+        return 0.0
+    return minutes * 60.0
+
 
 _ACTION_LABELS: dict[str, str] = {
     "get": "ЧТЕНИЕ СЕКРЕТА",
@@ -371,10 +390,14 @@ class TokenVaultApp:
 
         self._clipboard_clear_job: str | None = None
         self._last_copied_value: str | None = None
+        self._idle_lock_sec: float = idle_lock_seconds_from_env()
+        self._last_activity_at: float = time.monotonic()
         self._container = ttk.Frame(self.root)
         self._container.pack(fill="both", expand=True)
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        for ev_name in ("<Key>", "<Button>", "<Motion>"):
+            self.root.bind_all(ev_name, self._on_user_activity, add="+")
 
         if not self.store.exists():
             self._show_init_screen()
@@ -435,9 +458,18 @@ class TokenVaultApp:
         self._open_dialogs.append(dlg)
         dlg.bind("<Destroy>", lambda e: self._on_dialog_destroyed(dlg, e.widget), add="+")
 
+    def _touch_activity(self) -> None:
+        self._last_activity_at = time.monotonic()
+
+    def _on_user_activity(self, _event: object = None) -> None:
+        now = time.monotonic()
+        if now - self._last_activity_at >= 1.0:
+            self._last_activity_at = now
+
     def _on_dialog_destroyed(self, dlg: ApprovalDialog, widget: object) -> None:
         if widget is dlg and dlg in self._open_dialogs:
             self._open_dialogs.remove(dlg)
+            self._touch_activity()
 
     def _close_all_approval_dialogs(self) -> None:
         for dlg in list(self._open_dialogs):
@@ -454,12 +486,17 @@ class TokenVaultApp:
     def _periodic_grants_tick(self) -> None:
         if self._closing:
             return
-        if (
-            self.store.is_unlocked()
-            and hasattr(self, "_grants_tree")
-            and self._grants_tree.winfo_exists()
-        ):
-            self._refresh_grants()
+        if self.store.is_unlocked():
+            if (
+                self._idle_lock_sec > 0
+                and not any(d.winfo_exists() for d in self._open_dialogs)
+                and time.monotonic() - self._last_activity_at >= self._idle_lock_sec
+            ):
+                self._lock_vault(auto=True)
+                self.root.after(5000, self._periodic_grants_tick)
+                return
+            if hasattr(self, "_grants_tree") and self._grants_tree.winfo_exists():
+                self._refresh_grants()
         self.root.after(5000, self._periodic_grants_tick)
 
     # --- Экран первичной инициализации ---
@@ -521,7 +558,7 @@ class TokenVaultApp:
 
     # --- Экран разблокировки ---
 
-    def _show_unlock_screen(self) -> None:
+    def _show_unlock_screen(self, *, notice: str | None = None) -> None:
         self._clear_container()
         box = ttk.Frame(self._container, padding=30)
         box.place(relx=0.5, rely=0.45, anchor="center")
@@ -535,7 +572,9 @@ class TokenVaultApp:
             box,
             text=f"Мост для ИИ слушает 127.0.0.1:{self.bridge_port} (сейф заблокирован)",
             foreground="#555555",
-        ).pack(pady=(0, 18))
+        ).pack(pady=(0, 10 if notice else 18))
+        if notice:
+            ttk.Label(box, text=notice, foreground="#B26A00").pack(pady=(0, 14))
 
         if self.store.has_dpapi() and dpapi_available():
             def unlock_dpapi() -> None:
@@ -575,6 +614,7 @@ class TokenVaultApp:
     # --- Основной интерфейс ---
 
     def _show_main_screen(self) -> None:
+        self._touch_activity()
         self._clear_container()
 
         # Верхняя панель статуса
@@ -1083,18 +1123,26 @@ class TokenVaultApp:
                 pass
         self._open_secret_dialogs.clear()
 
-    def _lock_vault(self) -> None:
+    def _lock_vault(self, *, auto: bool = False) -> None:
         if self._clipboard_clear_job is not None:
             self.root.after_cancel(self._clipboard_clear_job)
             self._clipboard_clear_job = None
         if self._last_copied_value is not None:
             self._clear_clipboard_if_same(self._last_copied_value)
+        if auto:
+            self.store.log_audit(
+                actor="gui",
+                action="auto_lock",
+                reason="Автоблокировка по неактивности",
+                decision="ok",
+            )
         self.store.lock(actor="gui")
         self.approvals.cancel_all_pending("deny")
         self._close_all_approval_dialogs()
         self._close_all_secret_dialogs()
         self.approvals.revoke_all()
-        self._show_unlock_screen()
+        notice = "Сейф автоматически заблокирован из-за неактивности." if auto else None
+        self._show_unlock_screen(notice=notice)
 
 
 def launch_gui(vault_dir: Path | None = None) -> None:

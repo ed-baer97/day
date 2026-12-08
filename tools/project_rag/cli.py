@@ -166,6 +166,7 @@ def _install_git_hooks(root_dir: Path) -> dict:
         return {"installed": [], "message": ".git directory not found"}
     hooks_dir.mkdir(parents=True, exist_ok=True)
     marker = "# lpg-project-rag auto-index"
+    end_marker = "# /lpg-project-rag auto-index"
     py_bin_quoted = shlex.quote(Path(sys.executable).as_posix())
     launcher = (
         "import os, pathlib, subprocess, sys; "
@@ -182,21 +183,38 @@ def _install_git_hooks(root_dir: Path) -> dict:
         'REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"\n'
         f'"$PY_BIN" -c {shlex.quote(launcher)} "$REPO_ROOT" >/dev/null 2>&1 || true\n'
     )
-    snippet = f"\n{marker}\n{body}"
+    snippet = f"\n{marker}\n{body}{end_marker}\n"
     installed = []
     for hook_name in ("post-commit", "post-merge", "post-checkout"):
         hook_snippet = snippet
         if hook_name == "post-checkout":
             indented = "\n".join("  " + line for line in body.rstrip().splitlines())
-            hook_snippet = f'\n{marker}\nif [ "${{3:-1}}" != "0" ]; then\n{indented}\nfi\n'
+            hook_snippet = f'\n{marker}\nif [ "${{3:-1}}" != "0" ]; then\n{indented}\nfi\n{end_marker}\n'
         hook_path = hooks_dir / hook_name
         if hook_path.exists():
-            existing = hook_path.read_text(encoding="utf-8", errors="replace")
+            raw = hook_path.read_bytes().decode("utf-8", errors="replace")
+            existing = raw.replace("\r\n", "\n")
             if marker in existing:
-                continue
-            hook_path.write_text(existing.rstrip() + "\n" + hook_snippet, encoding="utf-8")
+                if end_marker in existing:
+                    before, rest = existing.split(marker, 1)
+                    after = rest.split(end_marker, 1)[1]
+                    updated = before.rstrip() + "\n" + hook_snippet.lstrip() + after.lstrip("\n")
+                else:
+                    # Миграция старого хука без end_marker: заменяем хвост начиная с marker.
+                    before = existing.split(marker, 1)[0]
+                    prefix = before.rstrip()
+                    updated = (prefix + "\n" if prefix else "#!/bin/sh\n") + hook_snippet.lstrip()
+                if updated == raw:
+                    continue
+                hook_path.write_text(updated, encoding="utf-8", newline="\n")
+            else:
+                hook_path.write_text(
+                    existing.rstrip() + "\n" + hook_snippet,
+                    encoding="utf-8",
+                    newline="\n",
+                )
         else:
-            hook_path.write_text("#!/bin/sh\n" + hook_snippet.lstrip(), encoding="utf-8")
+            hook_path.write_text("#!/bin/sh\n" + hook_snippet.lstrip(), encoding="utf-8", newline="\n")
         try:
             os.chmod(hook_path, hook_path.stat().st_mode | 0o111)
         except OSError:

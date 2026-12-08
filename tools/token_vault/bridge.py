@@ -36,6 +36,9 @@ ApprovalDecision = Literal["allow_once", "allow_session", "deny", "timeout"]
 
 DEFAULT_SESSION_TTL_SEC = 900.0  # 15 минут
 DEFAULT_APPROVAL_TIMEOUT_SEC = 120.0
+# Общий дедлайн (очередь + ожидание ответа в GUI) меньше HTTP-таймаута клиента (150 с),
+# чтобы не показывать диалог и не выполнять действие для уже отвалившегося запроса.
+DEFAULT_MAX_TOTAL_WAIT_SEC = 140.0
 
 
 @dataclass
@@ -86,12 +89,14 @@ class ApprovalManager:
         *,
         session_ttl_sec: float = DEFAULT_SESSION_TTL_SEC,
         approval_timeout_sec: float = DEFAULT_APPROVAL_TIMEOUT_SEC,
+        max_total_wait_sec: float = DEFAULT_MAX_TOTAL_WAIT_SEC,
         on_grants_changed: Callable[[], None] | None = None,
         is_unlocked_fn: Callable[[], bool] | None = None,
     ) -> None:
         self._prompt_callback = prompt_callback
         self._session_ttl_sec = session_ttl_sec
         self._approval_timeout_sec = approval_timeout_sec
+        self._max_total_wait_sec = max_total_wait_sec
         self._on_grants_changed = on_grants_changed
         self._is_unlocked_fn = is_unlocked_fn
         self._lock = threading.Lock()
@@ -157,7 +162,13 @@ class ApprovalManager:
                     return "allow_session"
             epoch_at_entry = self._cancel_epoch
 
+        deadline = time.monotonic() + self._max_total_wait_sec
+
         with self._prompt_serial_lock:
+            remaining_total = deadline - time.monotonic()
+            if remaining_total <= 0.0:
+                return "timeout"
+
             with self._lock:
                 if self._cancel_epoch != epoch_at_entry or (
                     self._is_unlocked_fn is not None and not self._is_unlocked_fn()
@@ -179,7 +190,7 @@ class ApprovalManager:
                     description=description,
                     reason=reason,
                     value_for_set=value_for_set,
-                    timeout_sec=self._approval_timeout_sec,
+                    timeout_sec=min(self._approval_timeout_sec, remaining_total),
                 )
                 self._pending[req.request_id] = req
 
@@ -189,6 +200,9 @@ class ApprovalManager:
             finally:
                 with self._lock:
                     self._pending.pop(req.request_id, None)
+
+        if time.monotonic() > deadline:
+            return "timeout"
 
         if decision == "allow_session":
             if action != "get":
