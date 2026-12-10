@@ -109,25 +109,30 @@ function routesToGeoJSON(routes: MapRouteLayer[]) {
   return { type: "FeatureCollection" as const, features };
 }
 
-function makeTruckEl(plate: string, selected: boolean): HTMLButtonElement {
-  // Корень = MapLibre Marker (position:absolute). Внутри — relative-бокс 14×14.
+function makeLabeledMarker(
+  wrapClass: "truck-wrap" | "factory-wrap",
+  markerClass: string,
+  label: string,
+  selected: boolean,
+): HTMLButtonElement {
+  // Корень = MapLibre Marker (position:absolute). Подпись absolute и в размер якоря не входит.
   const wrap = document.createElement("button");
   wrap.type = "button";
-  wrap.className = `truck-wrap${selected ? " selected" : ""}`;
-  wrap.title = plate;
-  wrap.setAttribute("aria-label", plate);
+  wrap.className = `${wrapClass}${selected ? " selected" : ""}`;
+  wrap.title = label;
+  wrap.setAttribute("aria-label", label);
 
   const inner = document.createElement("span");
-  inner.className = "truck-inner";
+  inner.className = "marker-inner";
 
   const mark = document.createElement("span");
-  mark.className = `map-marker truck${selected ? " selected" : ""}`;
+  mark.className = `map-marker ${markerClass}${selected ? " selected" : ""}`;
 
-  const label = document.createElement("span");
-  label.className = "truck-label";
-  label.textContent = plate;
+  const caption = document.createElement("span");
+  caption.className = "truck-label";
+  caption.textContent = label;
 
-  inner.append(mark, label);
+  inner.append(mark, caption);
   wrap.append(inner);
   return wrap;
 }
@@ -234,15 +239,15 @@ export default function MapView({
     }
   }, [routes, ready, boundsPadding]);
 
-  // Список / смена карточки — центр по selectedId (без слежения за движением)
+  // Смена карточки из списка центрирует карту. Первый selectedId с адреса не дёргает камеру.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !selectedId) return;
+    if (!map || !ready) return;
     if (lastCenteredId.current === undefined) {
-      lastCenteredId.current = selectedId;
+      lastCenteredId.current = selectedId ?? null;
       return;
     }
-    if (selectedId === lastCenteredId.current) return;
+    if (!selectedId || selectedId === lastCenteredId.current) return;
     const target = points.find((p) => p.id === selectedId);
     if (!target) return;
     centerOn(target.lon, target.lat, selectedId);
@@ -268,6 +273,7 @@ export default function MapView({
       let marker = markers.current.get(p.id);
       const asDot = markerStyle === "dot" && p.kind === "truck" && !isAlert;
       const wantTruckWrap = p.kind === "truck" && !isAlert && !asDot;
+      const wantFactoryWrap = p.kind === "factory" && !isAlert && !asDot;
 
       if (marker && asDot && !marker.getElement().classList.contains("landing-dot")) {
         marker.remove();
@@ -280,17 +286,30 @@ export default function MapView({
         if (
           !el.classList.contains("maplibregl-marker") ||
           !el.classList.contains("truck-wrap") ||
-          !el.querySelector(".truck-inner > .map-marker.truck")
+          !el.querySelector(".marker-inner > .map-marker.truck")
         ) {
           marker.remove();
           markers.current.delete(p.id);
           marker = undefined;
         }
-      } else if (marker && !asDot && marker.getElement().classList.contains("truck-wrap")) {
-        marker.remove();
-        markers.current.delete(p.id);
-        marker = undefined;
-      } else if (marker && !asDot && marker.getElement().classList.contains("landing-dot")) {
+      } else if (marker && wantFactoryWrap) {
+        const el = marker.getElement();
+        if (
+          !el.classList.contains("maplibregl-marker") ||
+          !el.classList.contains("factory-wrap") ||
+          !el.querySelector(".marker-inner > .map-marker.factory")
+        ) {
+          marker.remove();
+          markers.current.delete(p.id);
+          marker = undefined;
+        }
+      } else if (
+        marker &&
+        !asDot &&
+        (marker.getElement().classList.contains("truck-wrap") ||
+          marker.getElement().classList.contains("factory-wrap") ||
+          marker.getElement().classList.contains("landing-dot"))
+      ) {
         marker.remove();
         markers.current.delete(p.id);
         marker = undefined;
@@ -304,15 +323,16 @@ export default function MapView({
           marker = new maplibregl.Marker({ element: el, anchor: "center" })
             .setLngLat([p.lon, p.lat])
             .addTo(map);
-        } else if (wantTruckWrap) {
-          const el = makeTruckEl(p.name, selected);
+        } else if (wantTruckWrap || wantFactoryWrap) {
+          const el = wantFactoryWrap
+            ? makeLabeledMarker("factory-wrap", "factory", p.name, selected)
+            : makeLabeledMarker("truck-wrap", "truck", p.name, selected);
           el.addEventListener("click", (e) => {
             e.stopPropagation();
             centerOnPointId(p.id);
             const cur = pointsByIdRef.current.get(p.id);
             if (cur) onSelectRef.current?.(cur);
           });
-          // якорь по 14×14 точке; номер absolute — не входит в размер Marker
           marker = new maplibregl.Marker({ element: el, anchor: "center" })
             .setLngLat([p.lon, p.lat])
             .addTo(map);
@@ -337,10 +357,12 @@ export default function MapView({
         const el = marker.getElement();
         if (asDot) {
           el.className = "maplibregl-marker landing-dot";
-        } else if (wantTruckWrap) {
-          el.className = `maplibregl-marker truck-wrap${selected ? " selected" : ""}`;
+        } else if (wantTruckWrap || wantFactoryWrap) {
+          const wrapClass = wantFactoryWrap ? "factory-wrap" : "truck-wrap";
+          const tone = wantFactoryWrap ? "factory" : "truck";
+          el.className = `maplibregl-marker ${wrapClass}${selected ? " selected" : ""}`;
           const mark = el.querySelector(".map-marker");
-          if (mark) mark.className = `map-marker truck${selected ? " selected" : ""}`;
+          if (mark) mark.className = `map-marker ${tone}${selected ? " selected" : ""}`;
           const lab = el.querySelector(".truck-label");
           if (lab) lab.textContent = p.name;
         } else {

@@ -14,6 +14,12 @@
   position: absolute;
   inset: 0;
 }
+/* MapLibre вешает .maplibregl-map на тот же узел и ставит position:relative.
+   Без этой пары классов карта схлопывается в нулевую высоту. */
+.map-wrap.maplibregl-map {
+  position: absolute;
+  inset: 0;
+}
 .map-wrap .maplibregl-map {
   width: 100%;
   height: 100%;
@@ -829,6 +835,7 @@
   background: var(--dust);
   width: 16px;
   height: 16px;
+  border-radius: 3px;
 }
 .map-marker.station {
   background: var(--sea);
@@ -859,9 +866,8 @@
 }
 
 /* Marker root: не трогать position — нужен .maplibregl-marker { absolute } */
-.truck-wrap {
-  width: 14px;
-  height: 14px;
+.truck-wrap,
+.factory-wrap {
   padding: 0;
   margin: 0;
   border: 0;
@@ -873,20 +879,31 @@
   appearance: none;
   -webkit-appearance: none;
 }
-.truck-wrap .truck-inner {
-  position: relative;
-  display: block;
+.truck-wrap {
   width: 14px;
   height: 14px;
 }
-.truck-wrap .map-marker.truck {
+.factory-wrap {
+  width: 16px;
+  height: 16px;
+}
+.truck-wrap .marker-inner,
+.factory-wrap .marker-inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.truck-wrap .map-marker.truck,
+.factory-wrap .map-marker.factory {
   display: block;
   margin: 0;
   position: absolute;
   top: 0;
   left: 0;
 }
-.truck-wrap .truck-label {
+.truck-wrap .truck-label,
+.factory-wrap .truck-label {
   position: absolute;
   top: 100%;
   left: 50%;

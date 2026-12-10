@@ -12,7 +12,8 @@ import SideNav from "./layout/SideNav";
 import { useDrawer } from "./layout/menu";
 import type { DashSection, StationTab } from "./layout/sections";
 import { isLowFill, usePublicLevels } from "./liveLevels";
-import MapScreen, { type MapSelection } from "./pages/MapScreen";
+import MapScreen, { type MapHudTab, type MapSelection } from "./pages/MapScreen";
+import { refineryMapPoints } from "./refineries";
 import SupplyPage from "./pages/SupplyPage";
 import { emptyRoute, parseRoute, routePath, sameRoute, type AppRoute, type AppScreen } from "./route";
 import { useTheme } from "./theme";
@@ -47,15 +48,17 @@ export default function App() {
   const adminTruckId = route.adminTruckId;
   const selection: MapSelection =
     route.mapKind && route.mapId ? { kind: route.mapKind, id: route.mapId } : null;
-  const setSelection = (next: MapSelection) =>
+  const [mapHudTab, setMapHudTab] = useState<MapHudTab>(
+    route.mapKind === "truck" ? "trucks" : route.mapKind === "factory" ? "factories" : "stations"
+  );
+  const setSelection = (next: MapSelection) => {
+    if (next?.kind === "factory") setMapHudTab("factories");
     go({
       screen: "map",
       mapKind: next?.kind ?? null,
       mapId: next?.id ?? null,
     });
-  const [mapHudTab, setMapHudTab] = useState<"stations" | "trucks">(
-    route.mapKind === "truck" ? "trucks" : "stations"
-  );
+  };
 
   useEffect(() => {
     const onPop = () => {
@@ -64,6 +67,7 @@ export default function App() {
       setRoute(next);
       if (next.mapKind === "truck") setMapHudTab("trucks");
       if (next.mapKind === "station") setMapHudTab("stations");
+      if (next.mapKind === "factory") setMapHudTab("factories");
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -191,7 +195,7 @@ export default function App() {
         lon: row.lon as number,
         status: row.status,
       }));
-    return [...stationPoints, ...truckPoints];
+    return [...stationPoints, ...refineryMapPoints(), ...truckPoints];
   }, [stations, catalog.trucks]);
 
   const [dashSection, setDashSection] = useState<DashSection>("summary");

@@ -1,5 +1,6 @@
 import type { CatalogStation, CatalogTruck } from "../api/client";
 import { dateTime, liters, percentLabel, phaseLabel, stationRegion } from "../format";
+import type { Refinery } from "../refineries";
 import {
   gaugePercent,
   isLowFill,
@@ -13,6 +14,7 @@ import { freeVolumeLiters, SAFE_FILL_PERCENT, safeRefillLiters } from "../policy
 export default function MapPopup({
   truck,
   station,
+  factory,
   onClose,
   onOpenStation,
   onOpenAdminStation,
@@ -20,13 +22,14 @@ export default function MapPopup({
 }: {
   truck?: CatalogTruck | null;
   station?: CatalogStation | null;
+  factory?: Refinery | null;
   onClose: () => void;
   onOpenStation?: (id: string) => void;
   onOpenAdminStation?: (id: string) => void;
   onOpenAdminTruck?: (id: string) => void;
 }) {
   const { byCode } = usePublicLevels();
-  if (!truck && !station) return null;
+  if (!truck && !station && !factory) return null;
   const live = station ? byCode.get(station.code) : undefined;
   const hasTanks = !!live && live.tanks.length > 0;
   const fill = hasTanks && live?.fill != null ? live.fill : null;
@@ -74,6 +77,26 @@ export default function MapPopup({
               </button>
             </div>
           ) : null}
+        </>
+      ) : null}
+
+      {factory ? (
+        <>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+            <span className="kicker" style={{ margin: 0 }}>
+              НПЗ
+            </span>
+          </div>
+          <h2>{factory.name}</h2>
+          <p className="dash-muted" style={{ margin: "0 0 10px" }}>
+            {factory.city}, {factory.address}
+          </p>
+          <dl className="kv">
+            <dt>Координаты</dt>
+            <dd>
+              {factory.lat.toFixed(4)}, {factory.lon.toFixed(4)}
+            </dd>
+          </dl>
         </>
       ) : null}
 

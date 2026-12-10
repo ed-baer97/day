@@ -8,7 +8,7 @@ export type AppRoute = {
   adminTab: AdminRouteTab;
   adminStationId: string | null;
   adminTruckId: string | null;
-  mapKind: "station" | "truck" | null;
+  mapKind: "station" | "truck" | "factory" | null;
   mapId: string | null;
 };
 
@@ -42,7 +42,7 @@ export function parseRoute(pathname: string): AppRoute {
   }
   if (head === "map") {
     route.screen = "map";
-    if (parts[1] === "station" || parts[1] === "truck") {
+    if (parts[1] === "station" || parts[1] === "truck" || parts[1] === "factory") {
       route.mapKind = parts[1];
       route.mapId = parts[2] ?? null;
       if (!route.mapId) route.mapKind = null;

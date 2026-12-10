@@ -6,11 +6,15 @@ import { liters, percentLabel, phaseLabel, REGIONS, stationRegion } from "../for
 const MapView = lazy(() => import("../components/MapView"));
 import type { NetworkStats } from "../layout/Topbar";
 import { isLowFill, type LiveLevel, sensorLabel } from "../liveLevels";
+import { REFINERIES, refineryById } from "../refineries";
 import type { MapPoint } from "../types";
+
+export type MapHudTab = "stations" | "trucks" | "factories";
 
 export type MapSelection =
   | { kind: "truck"; id: string }
   | { kind: "station"; id: string }
+  | { kind: "factory"; id: string }
   | null;
 
 export default function MapScreen({
@@ -35,8 +39,8 @@ export default function MapScreen({
   mapPoints: MapPoint[];
   networkStats: NetworkStats;
   selection: MapSelection;
-  mapHudTab: "stations" | "trucks";
-  onSetMapHudTab: (tab: "stations" | "trucks") => void;
+  mapHudTab: MapHudTab;
+  onSetMapHudTab: (tab: MapHudTab) => void;
   onSelect: (selection: MapSelection) => void;
   onOpenStationPage: (id: string) => void;
   onOpenAdminStation?: (id: string) => void;
@@ -74,7 +78,9 @@ export default function MapScreen({
     selection?.kind === "station" ? (stations.find((row) => row.id === selection.id) ?? null) : null;
   const selectedTruck =
     selection?.kind === "truck" ? (trucks.find((row) => row.id === selection.id) ?? null) : null;
+  const selectedRefinery = selection?.kind === "factory" ? refineryById(selection.id) : null;
   const showTrucks = admin && mapHudTab === "trucks";
+  const showFactories = mapHudTab === "factories";
 
   return (
     <main className="page land">
@@ -84,7 +90,7 @@ export default function MapScreen({
             points={mapPoints}
             selectedId={selection?.id}
             onSelect={(point) => {
-              if (point.kind === "truck" || point.kind === "station") {
+              if (point.kind === "truck" || point.kind === "station" || point.kind === "factory") {
                 onSelect({ kind: point.kind, id: point.id });
               }
             }}
@@ -117,6 +123,13 @@ export default function MapScreen({
                 >
                   АГЗС ({filteredMapStations.length})
                 </button>
+                <button
+                  type="button"
+                  className={`tab${mapHudTab === "factories" ? " active" : ""}`}
+                  onClick={() => onSetMapHudTab("factories")}
+                >
+                  НПЗ ({REFINERIES.length})
+                </button>
                 {admin ? (
                   <button
                     type="button"
@@ -127,7 +140,7 @@ export default function MapScreen({
                   </button>
                 ) : null}
               </div>
-              {!showTrucks ? (
+              {!showTrucks && !showFactories ? (
                 <div className="map-nav-filters">
                   <input
                     type="search"
@@ -177,7 +190,27 @@ export default function MapScreen({
         </div>
         {mapHudOpen ? (
           <div className="map-nav-body">
-            {!showTrucks ? (
+            {showFactories ? (
+              <ul className="object-list">
+                {REFINERIES.map((row) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      className={`object-row${selection?.kind === "factory" && selection.id === row.id ? " active" : ""}`}
+                      onClick={() => onSelect({ kind: "factory", id: row.id })}
+                    >
+                      <span className="dot factory" />
+                      <div className="object-row-info">
+                        <strong>{row.name}</strong>
+                        <span>
+                          {row.city} · {row.address}
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : !showTrucks ? (
               <ul className="object-list">
                 {filteredMapStations.map((row) => {
                   const live = byCode.get(row.code);
@@ -244,11 +277,12 @@ export default function MapScreen({
           </div>
         ) : null}
       </aside>
-      {selection ? (
+      {selectedStation || selectedTruck || selectedRefinery ? (
         <div className="map-hud map-hud-right">
           <MapPopup
             truck={selectedTruck}
             station={selectedStation}
+            factory={selectedRefinery}
             onClose={() => onSelect(null)}
             onOpenStation={onOpenStationPage}
             onOpenAdminStation={onOpenAdminStation}
