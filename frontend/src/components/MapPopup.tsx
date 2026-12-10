@@ -1,7 +1,12 @@
 import { useState } from "react";
-import type { CatalogStation, CatalogTruck } from "../api/client";
+import type { BatchRecord, CatalogStation, CatalogTruck } from "../api/client";
 import { dateTime, liters, percentLabel, phaseLabel, stationRegion } from "../format";
-import { refineryGas, truckLoadLiters, type Refinery } from "../refineries";
+import {
+  computeRefineryGas,
+  truckLoadLiters,
+  useRefineryQuotas,
+  type Refinery,
+} from "../refineries";
 import {
   gaugePercent,
   isLowFill,
@@ -17,8 +22,10 @@ export default function MapPopup({
   station,
   factory,
   trucks = [],
+  batches = [],
   onClose,
   onOpenStation,
+  onOpenRefinery,
   onOpenAdminStation,
   onOpenAdminTruck,
 }: {
@@ -26,8 +33,10 @@ export default function MapPopup({
   station?: CatalogStation | null;
   factory?: Refinery | null;
   trucks?: CatalogTruck[];
+  batches?: BatchRecord[];
   onClose: () => void;
   onOpenStation?: (id: string) => void;
+  onOpenRefinery?: (id: string) => void;
   onOpenAdminStation?: (id: string) => void;
   onOpenAdminTruck?: (id: string) => void;
 }) {
@@ -83,7 +92,15 @@ export default function MapPopup({
         </>
       ) : null}
 
-      {factory ? <FactoryCard key={factory.id} factory={factory} trucks={trucks} /> : null}
+      {factory ? (
+        <FactoryCard
+          key={factory.id}
+          factory={factory}
+          trucks={trucks}
+          batches={batches}
+          onOpenRefinery={onOpenRefinery}
+        />
+      ) : null}
 
       {station ? (
         <>
@@ -199,18 +216,30 @@ export default function MapPopup({
   );
 }
 
-function FactoryCard({ factory, trucks }: { factory: Refinery; trucks: CatalogTruck[] }) {
-  const gas = refineryGas(factory.id);
+function FactoryCard({
+  factory,
+  trucks,
+  batches,
+  onOpenRefinery,
+}: {
+  factory: Refinery;
+  trucks: CatalogTruck[];
+  batches: BatchRecord[];
+  onOpenRefinery?: (id: string) => void;
+}) {
+  const quotas = useRefineryQuotas();
+  const gas = computeRefineryGas(factory, batches, trucks, quotas[factory.id]);
   const [truckId, setTruckId] = useState("");
   const chosen = trucks.find((row) => row.id === truckId) ?? null;
   const loaded = chosen ? truckLoadLiters(gas, chosen.id) : 0;
 
   return (
     <>
-      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
         <span className="kicker" style={{ margin: 0 }}>
           НПЗ
         </span>
+        <span className="badge">{factory.code}</span>
         <span className="badge">{factory.region}</span>
       </div>
       <h2>{factory.name}</h2>
@@ -221,12 +250,14 @@ function FactoryCard({ factory, trucks }: { factory: Refinery; trucks: CatalogTr
         <div className="bal-cell">
           <span>Выделено области</span>
           <strong>{liters(gas.allocatedLiters)}</strong>
-          <em>{factory.region}</em>
+          <em>
+            {gas.quotaUsedPercent != null ? `выбрано ${gas.quotaUsedPercent}%` : factory.region}
+          </em>
         </div>
         <div className="bal-cell">
           <span>Отгружено</span>
           <strong>{liters(gas.shippedLiters)}</strong>
-          <em>с завода</em>
+          <em>партий: {gas.batchCount}</em>
         </div>
         <div className="bal-cell">
           <span>В газовоз</span>
@@ -252,6 +283,18 @@ function FactoryCard({ factory, trucks }: { factory: Refinery; trucks: CatalogTr
         </select>
       </label>
       {trucks.length === 0 ? <p className="dash-muted" style={{ margin: "8px 0 0" }}>Газовозы не заведены.</p> : null}
+      {onOpenRefinery ? (
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn small"
+            style={{ width: "100%" }}
+            onClick={() => onOpenRefinery(factory.id)}
+          >
+            Открыть дашборд НПЗ →
+          </button>
+        </div>
+      ) : null}
     </>
   );
 }

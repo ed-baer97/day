@@ -26,6 +26,19 @@ export function stationCabinetTabs(): { id: StationTab; label: string; note: str
   ];
 }
 
+export type RefineryTab = "overview" | "loading" | "quotas" | "trucks" | "batches";
+
+/** Разделы одного НПЗ. */
+export function refineryCabinetTabs(): { id: RefineryTab; label: string; note: string }[] {
+  return [
+    { id: "overview", label: "Аналитика", note: "Квота, график и паспорт" },
+    { id: "loading", label: "Налив", note: "Оформление отгрузки" },
+    { id: "quotas", label: "Квоты", note: "Лимит и потребность АГЗС" },
+    { id: "trucks", label: "Газовозы", note: "Автопарк и рейсы" },
+    { id: "batches", label: "Партии", note: "Реестр и цифровой след" },
+  ];
+}
+
 export type AdminTab = "stations" | "trucks" | "edge" | "reconcile" | "access";
 
 export const ADMIN_SECTIONS: { id: AdminTab; label: string; note: string }[] = [

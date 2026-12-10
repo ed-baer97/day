@@ -14,6 +14,7 @@ import type { DashSection, StationTab } from "./layout/sections";
 import { isLowFill, usePublicLevels } from "./liveLevels";
 import MapScreen, { type MapHudTab, type MapSelection } from "./pages/MapScreen";
 import { refineryMapPoints } from "./refineries";
+import RefineriesPage from "./pages/RefineriesPage";
 import SupplyPage from "./pages/SupplyPage";
 import { emptyRoute, parseRoute, routePath, sameRoute, type AppRoute, type AppScreen } from "./route";
 import { useTheme } from "./theme";
@@ -44,6 +45,7 @@ export default function App() {
   const setPage = (targetScreen: AppScreen) => go({ screen: targetScreen });
   const dashStationId = route.dashStationId;
   const setDashStationId = (id: string | null) => go({ dashStationId: id, screen: "dashboard" });
+  const refineryId = route.refineryId;
   const adminStationId = route.adminStationId;
   const adminTruckId = route.adminTruckId;
   const selection: MapSelection =
@@ -84,7 +86,7 @@ export default function App() {
 
   useEffect(() => {
     dashRef.current?.scrollTo(0, 0);
-  }, [dashStationId, screen, adminStationId, adminTruckId]);
+  }, [dashStationId, refineryId, screen, adminStationId, adminTruckId]);
 
   const reloadBatches = useCallback(async () => {
     if (!caps.admin) return;
@@ -97,7 +99,7 @@ export default function App() {
   }, [caps.admin]);
 
   useEffect(() => {
-    if (!caps.admin || screen !== "supply") return;
+    if (!caps.admin || (screen !== "supply" && screen !== "refineries" && screen !== "map")) return;
     let alive = true;
     api
       .batches()
@@ -112,6 +114,19 @@ export default function App() {
 
   function openStationPage(id: string) {
     go({ screen: "dashboard", dashStationId: id });
+  }
+
+  function openRefineriesRoot() {
+    go({ screen: "refineries", refineryId: null });
+  }
+
+  function openRefineryPage(id: string) {
+    go({ screen: "refineries", refineryId: id });
+  }
+
+  function openRefineryOnMap(id: string) {
+    setMapHudTab("factories");
+    go({ screen: "map", mapKind: "factory", mapId: id });
   }
 
   function openStationOnMap(id: string) {
@@ -214,7 +229,7 @@ export default function App() {
 
   useEffect(() => {
     setMenuOpen(false);
-  }, [screen, dashSection, stationTab, dashStationId, setMenuOpen]);
+  }, [screen, dashSection, stationTab, dashStationId, refineryId, setMenuOpen]);
 
   useEffect(() => {
     const bar = document.querySelector<HTMLElement>(".topbar");
@@ -230,6 +245,7 @@ export default function App() {
 
   const menuAvailable =
     screenFor(session, "dashboard") === "dashboard" ||
+    screenFor(session, "refineries") === "refineries" ||
     screenFor(session, "map") === "map" ||
     screenFor(session, "supply") === "supply" ||
     screenFor(session, "admin") === "admin";
@@ -278,6 +294,7 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggle}
         onGoHomeDashboard={goHomeDashboard}
+        onOpenRefineriesRoot={openRefineriesRoot}
         onSelectPage={setPage}
         onOpenStationPage={openStationPage}
         onOpenAdminStation={caps.admin ? openAdminStation : undefined}
@@ -312,6 +329,7 @@ export default function App() {
           stationTab={stationTab}
           onOpenSection={openDashSection}
           onOpenStationTab={openStationTab}
+          onOpenRefineriesRoot={openRefineriesRoot}
           onSelectPage={setPage}
           onOpenAdminRoot={() => {
             go({ screen: "admin", adminTab: "stations", adminStationId: null, adminTruckId: null });
@@ -335,6 +353,7 @@ export default function App() {
           admin={caps.admin}
           stations={stations}
           trucks={catalog.trucks}
+          batches={batches}
           byCode={byCode}
           mapPoints={mapPoints}
           networkStats={networkStats}
@@ -343,9 +362,38 @@ export default function App() {
           onSetMapHudTab={setMapHudTab}
           onSelect={setSelection}
           onOpenStationPage={openStationPage}
+          onOpenRefineryPage={caps.admin ? openRefineryPage : undefined}
           onOpenAdminStation={caps.admin ? openAdminStation : undefined}
           onOpenAdminTruck={caps.admin ? openAdminTruck : undefined}
         />
+      ) : screen === "refineries" ? (
+        <main className="page dash-page" ref={dashRef}>
+          <RefineriesPage
+            refineryId={refineryId}
+            stations={stations}
+            trucks={catalog.trucks}
+            batches={batches}
+            byCode={byCode}
+            networkStats={networkStats}
+            onBatchesChange={setBatches}
+            onReloadBatches={reloadBatches}
+            onOpenRefinery={openRefineryPage}
+            onOpenRefineriesRoot={openRefineriesRoot}
+            onOpenRefineryOnMap={canOpenMap ? openRefineryOnMap : undefined}
+            onOpenRefineriesMap={
+              canOpenMap
+                ? () => {
+                    setMapHudTab("factories");
+                    setPage("map");
+                  }
+                : undefined
+            }
+            onOpenStationPage={openStationPage}
+            onOpenTruckOnMap={canOpenMap ? openTruckOnMap : undefined}
+            onOpenAdminTruck={caps.admin ? openAdminTruck : undefined}
+            onOpenSupply={caps.admin ? () => setPage("supply") : undefined}
+          />
+        </main>
       ) : screen === "supply" ? (
         <main className="page dash-page" ref={dashRef}>
           <SupplyPage

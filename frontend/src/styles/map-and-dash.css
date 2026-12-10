@@ -936,3 +936,38 @@
 .text-danger {
   color: var(--coral) !important;
 }
+
+.refinery-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.refinery-title-row .dot.factory {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.quota-alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(224, 122, 95, 0.45);
+  background: rgba(224, 122, 95, 0.12);
+  font-size: 13px;
+}
+.quota-alert-banner strong {
+  color: var(--coral);
+}
+
+.quick-fill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+

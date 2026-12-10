@@ -1,10 +1,11 @@
-export type AppScreen = "landing" | "map" | "dashboard" | "admin" | "supply" | "cashier";
+export type AppScreen = "landing" | "map" | "dashboard" | "refineries" | "admin" | "supply" | "cashier";
 
 export type AdminRouteTab = "stations" | "trucks" | "edge" | "reconcile" | "access";
 
 export type AppRoute = {
   screen: AppScreen;
   dashStationId: string | null;
+  refineryId: string | null;
   adminTab: AdminRouteTab;
   adminStationId: string | null;
   adminTruckId: string | null;
@@ -18,6 +19,7 @@ export function emptyRoute(screen: AppScreen = "landing"): AppRoute {
   return {
     screen,
     dashStationId: null,
+    refineryId: null,
     adminTab: "stations",
     adminStationId: null,
     adminTruckId: null,
@@ -34,6 +36,11 @@ export function parseRoute(pathname: string): AppRoute {
   if (head === "dashboard") {
     route.screen = "dashboard";
     route.dashStationId = parts[1] ?? null;
+    return route;
+  }
+  if (head === "refineries") {
+    route.screen = "refineries";
+    route.refineryId = parts[1] ?? null;
     return route;
   }
   if (head === "cashier") {
@@ -76,6 +83,9 @@ export function routePath(route: AppRoute): string {
   if (route.screen === "landing") return "/";
   if (route.screen === "dashboard") {
     return route.dashStationId ? `/dashboard/${route.dashStationId}` : "/dashboard";
+  }
+  if (route.screen === "refineries") {
+    return route.refineryId ? `/refineries/${route.refineryId}` : "/refineries";
   }
   if (route.screen === "cashier") return "/cashier";
   if (route.screen === "map") {

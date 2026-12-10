@@ -28,6 +28,7 @@ export default function Topbar({
   theme,
   onToggleTheme,
   onGoHomeDashboard,
+  onOpenRefineriesRoot,
   onSelectPage,
   onOpenStationPage,
   onOpenAdminStation,
@@ -44,6 +45,7 @@ export default function Topbar({
   theme: "light" | "dark";
   onToggleTheme: () => void;
   onGoHomeDashboard: () => void;
+  onOpenRefineriesRoot?: () => void;
   onSelectPage: (page: AppScreen) => void;
   onOpenStationPage: (id: string) => void;
   onOpenAdminStation?: (id: string) => void;
@@ -59,11 +61,12 @@ export default function Topbar({
   const caps = sessionCapabilities(session);
   const canCashier = screenFor(session, "cashier") === "cashier";
   const canDashboard = screenFor(session, "dashboard") === "dashboard";
+  const canRefineries = screenFor(session, "refineries") === "refineries";
   const canMap = screenFor(session, "map") === "map";
   const canSupply = screenFor(session, "supply") === "supply";
   const canAdmin = screenFor(session, "admin") === "admin";
   const showDashboardNav = canDashboard && !(caps.owner && stations.length < 2);
-  const showNav = canCashier || showDashboardNav || canMap || canSupply || canAdmin;
+  const showNav = canCashier || showDashboardNav || canRefineries || canMap || canSupply || canAdmin;
   const adminQuickMode = canAdmin && screen === "admin" && !!onOpenAdminStation;
 
   useEffect(() => {
@@ -142,6 +145,15 @@ export default function Topbar({
             onClick={onGoHomeDashboard}
           >
             {caps.owner ? "Мои АГЗС" : "Дашборд"}
+          </button>
+        ) : null}
+        {canRefineries ? (
+          <button
+            type="button"
+            className={`nav-page${screen === "refineries" ? " active" : ""}`}
+            onClick={onOpenRefineriesRoot ?? (() => onSelectPage("refineries"))}
+          >
+            НПЗ
           </button>
         ) : null}
         {canMap ? (

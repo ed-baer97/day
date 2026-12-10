@@ -588,6 +588,8 @@ export const api = {
   batches: () => getJson<BatchRecord[]>(`/batches?limit=${BATCH_LIST_LIMIT}`),
   createBatch: (body: {
     trail_code: string;
+    supplier_id?: string;
+    factory_id?: string;
     product_grade?: string;
     density_kg_per_liter?: number;
     volume_liters: number;

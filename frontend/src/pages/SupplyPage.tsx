@@ -21,6 +21,7 @@ import {
 import type { NetworkStats } from "../layout/Topbar";
 import { isLowFill, type LiveLevel, LOW_FILL_PERCENT, SensorStatusBadge } from "../liveLevels";
 import { freeVolumeLiters, SAFE_FILL_PERCENT, safeRefillLiters } from "../policy";
+import { REFINERIES, refineryById } from "../refineries";
 import type { BatchTrail } from "../types";
 import { truckStatusBadge } from "./admin/types";
 
@@ -61,6 +62,7 @@ export default function SupplyPage({
   const [batchCode, setBatchCode] = useState("");
   const [batchGrade, setBatchGrade] = useState("ПБТ (пропан-бутан технический)");
   const [batchVol, setBatchVol] = useState("18000");
+  const [batchRefineryId, setBatchRefineryId] = useState("");
   const [batchStationId, setBatchStationId] = useState("");
   const [batchTruckId, setBatchTruckId] = useState("");
   const [batchNotes, setBatchNotes] = useState("");
@@ -171,9 +173,11 @@ export default function SupplyPage({
       toast.err("Укажите код партии и объём (> 0 л)");
       return;
     }
+    const targetRefinery = batchRefineryId ? refineryById(batchRefineryId) : null;
     const targetStation = stations.find((s) => s.id === batchStationId);
     const targetTruck = trucks.find((t) => t.id === batchTruckId);
     const autoParts = [
+      targetRefinery ? targetRefinery.shortName : "",
       targetTruck ? `Газовоз ${targetTruck.plate_number}` : "",
       targetStation ? `→ ${targetStation.name} (${targetStation.code})` : "",
       batchNotes.trim(),
@@ -183,10 +187,21 @@ export default function SupplyPage({
     try {
       const created = await api.createBatch({
         trail_code: batchCode.trim(),
+        factory_id: targetRefinery?.factoryUuid,
         product_grade: batchGrade.trim() || undefined,
         volume_liters: vol,
         notes: autoParts.join(" · ") || undefined,
       });
+      if (targetRefinery) {
+        await api.addBatchEvent(created.id, {
+          node_type: "factory",
+          title: `Отгрузка с ${targetRefinery.shortName}`,
+          description: `${targetRefinery.city}, ${targetRefinery.address}`,
+          ref_entity_type: "factory",
+          ref_entity_id: targetRefinery.factoryUuid,
+          volume_liters: vol,
+        });
+      }
       if (targetTruck) {
         await api.addBatchEvent(created.id, {
           node_type: "truck",
@@ -209,6 +224,7 @@ export default function SupplyPage({
       onBatchesChange?.((cur) => [created, ...cur]);
       setBatchCode("");
       setBatchNotes("");
+      setBatchRefineryId("");
       setBatchStationId("");
       setBatchTruckId("");
       toast.ok(`Партия ${created.trail_code} зарегистрирована`);
@@ -498,6 +514,17 @@ export default function SupplyPage({
                 onChange={(e) => setBatchVol(e.target.value)}
                 required
               />
+            </label>
+            <label>
+              НПЗ отгрузки (необязательно)
+              <select value={batchRefineryId} onChange={(e) => setBatchRefineryId(e.target.value)}>
+                <option value="">— не выбран —</option>
+                {REFINERIES.map((ref) => (
+                  <option key={ref.id} value={ref.id}>
+                    {ref.shortName} · {ref.city}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Газовоз (необязательно)

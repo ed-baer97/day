@@ -20,6 +20,7 @@ export default function SideNav({
   stationTab,
   onOpenSection,
   onOpenStationTab,
+  onOpenRefineriesRoot,
   onSelectPage,
   onOpenAdminRoot,
   adminTab,
@@ -37,6 +38,7 @@ export default function SideNav({
   stationTab: StationTab;
   onOpenSection: (section: DashSection) => void;
   onOpenStationTab: (tab: StationTab) => void;
+  onOpenRefineriesRoot?: () => void;
   onSelectPage: (page: AppScreen) => void;
   onOpenAdminRoot: () => void;
   adminTab: AdminRouteTab;
@@ -46,6 +48,7 @@ export default function SideNav({
   onHide: () => void;
 }) {
   const canMap = screenFor(session, "map") === "map";
+  const canRefineries = screenFor(session, "refineries") === "refineries";
   const canSupply = screenFor(session, "supply") === "supply";
   const canAdmin = screenFor(session, "admin") === "admin";
   const canCabinet = screenFor(session, "dashboard") === "dashboard";
@@ -53,7 +56,7 @@ export default function SideNav({
   const sections = canCabinet && !stationHome ? cabinetSections(showFleet) : [];
   const stationTabs = stationHome ? stationCabinetTabs() : [];
   const currentSection = stationOpen ? (showFleet ? "stations" : "summary") : dashSection;
-  if (sections.length === 0 && stationTabs.length === 0 && !canMap && !canSupply && !canAdmin) return null;
+  if (sections.length === 0 && stationTabs.length === 0 && !canRefineries && !canMap && !canSupply && !canAdmin) return null;
 
   return (
     <aside className={open ? "app-side open" : "app-side"}>
@@ -98,6 +101,17 @@ export default function SideNav({
             </button>
           );
         })}
+        {canRefineries ? (
+          <button
+            type="button"
+            className={screen === "refineries" ? "active" : ""}
+            aria-current={screen === "refineries" ? "page" : undefined}
+            onClick={onOpenRefineriesRoot ?? (() => onSelectPage("refineries"))}
+          >
+            <span className="admin-nav-label">НПЗ</span>
+            <small>Квоты, налив и отгрузки</small>
+          </button>
+        ) : null}
         {canMap ? (
           <button
             type="button"
@@ -106,7 +120,7 @@ export default function SideNav({
             onClick={() => onSelectPage("map")}
           >
             <span className="admin-nav-label">Карта</span>
-            <small>Заправки и газовозы</small>
+            <small>АГЗС, НПЗ и газовозы</small>
           </button>
         ) : null}
         {canSupply ? (

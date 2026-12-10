@@ -1,12 +1,12 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-import type { CatalogStation, CatalogTruck } from "../api/client";
+import type { BatchRecord, CatalogStation, CatalogTruck } from "../api/client";
 import MapPopup from "../components/MapPopup";
 import { liters, percentLabel, phaseLabel, REGIONS, stationRegion } from "../format";
 
 const MapView = lazy(() => import("../components/MapView"));
 import type { NetworkStats } from "../layout/Topbar";
 import { isLowFill, type LiveLevel, sensorLabel } from "../liveLevels";
-import { REFINERIES, refineryById } from "../refineries";
+import { computeRefineryGas, REFINERIES, refineryById, useRefineryQuotas } from "../refineries";
 import type { MapPoint } from "../types";
 
 export type MapHudTab = "stations" | "trucks" | "factories";
@@ -21,6 +21,7 @@ export default function MapScreen({
   admin,
   stations,
   trucks,
+  batches = [],
   byCode,
   mapPoints,
   networkStats,
@@ -29,12 +30,14 @@ export default function MapScreen({
   onSetMapHudTab,
   onSelect,
   onOpenStationPage,
+  onOpenRefineryPage,
   onOpenAdminStation,
   onOpenAdminTruck,
 }: {
   admin: boolean;
   stations: CatalogStation[];
   trucks: CatalogTruck[];
+  batches?: BatchRecord[];
   byCode: Map<string, LiveLevel>;
   mapPoints: MapPoint[];
   networkStats: NetworkStats;
@@ -43,9 +46,11 @@ export default function MapScreen({
   onSetMapHudTab: (tab: MapHudTab) => void;
   onSelect: (selection: MapSelection) => void;
   onOpenStationPage: (id: string) => void;
+  onOpenRefineryPage?: (id: string) => void;
   onOpenAdminStation?: (id: string) => void;
   onOpenAdminTruck?: (id: string) => void;
 }) {
+  const quotas = useRefineryQuotas();
   const [mapHudOpen, setMapHudOpen] = useState(() =>
     typeof window === "undefined" ? true : window.innerWidth > 768
   );
@@ -192,23 +197,30 @@ export default function MapScreen({
           <div className="map-nav-body">
             {showFactories ? (
               <ul className="object-list">
-                {REFINERIES.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className={`object-row${selection?.kind === "factory" && selection.id === row.id ? " active" : ""}`}
-                      onClick={() => onSelect({ kind: "factory", id: row.id })}
-                    >
-                      <span className="dot factory" />
-                      <div className="object-row-info">
-                        <strong>{row.name}</strong>
-                        <span>
-                          {row.city} · {row.address}
-                        </span>
-                      </div>
-                    </button>
-                  </li>
-                ))}
+                {REFINERIES.map((row) => {
+                  const gas = computeRefineryGas(row, batches, trucks, quotas[row.id]);
+                  return (
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        className={`object-row${selection?.kind === "factory" && selection.id === row.id ? " active" : ""}`}
+                        onClick={() => onSelect({ kind: "factory", id: row.id })}
+                      >
+                        <span className="dot factory" />
+                        <div className="object-row-info">
+                          <strong>{row.name}</strong>
+                          <span>
+                            {row.city} · {row.address}
+                          </span>
+                        </div>
+                        <em>
+                          {gas.quotaUsedPercent != null ? `${gas.quotaUsedPercent}% · ` : ""}
+                          {liters(gas.shippedLiters)} · {gas.batchCount} парт.
+                        </em>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             ) : !showTrucks ? (
               <ul className="object-list">
@@ -284,8 +296,10 @@ export default function MapScreen({
             station={selectedStation}
             factory={selectedRefinery}
             trucks={trucks}
+            batches={batches}
             onClose={() => onSelect(null)}
             onOpenStation={onOpenStationPage}
+            onOpenRefinery={onOpenRefineryPage}
             onOpenAdminStation={onOpenAdminStation}
             onOpenAdminTruck={onOpenAdminTruck}
           />
