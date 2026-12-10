@@ -1,7 +1,7 @@
 """Две АГЗС для выступления: ряд замеров с 1 ноября 2026, без записи в базу.
 
-Вырезать модуль: удалить этот файл и вызовы overlay_*. Флаг LPG_DEMO_STATIONS
-по умолчанию выключен. На ACCOUNT_STORE=postgres модуль не отвечает.
+Витрина показывает их, когда LPG_DEMO_STATIONS=true, в том числе на postgres.
+Вырезать модуль: удалить этот файл, вызовы overlay_* и переменную из compose.
 """
 
 from __future__ import annotations
@@ -73,10 +73,7 @@ _BY_TANK: dict[UUID, str] = {row.tank_id: row.code for row in _PROFILES.values()
 
 
 def enabled() -> bool:
-    settings = get_settings()
-    if settings.use_postgres:
-        return False
-    return bool(settings.lpg_demo_stations)
+    return bool(get_settings().lpg_demo_stations)
 
 
 def _station_ids() -> dict[str, UUID]:

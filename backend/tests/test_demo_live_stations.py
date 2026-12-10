@@ -17,6 +17,18 @@ def _ids() -> dict[str, object]:
     return {row.code: row.id for row in iter_seed_stations()}
 
 
+def test_demo_flag_is_honored_on_postgres(monkeypatch):
+    monkeypatch.setenv("LPG_DEMO_STATIONS", "true")
+    monkeypatch.setenv("ACCOUNT_STORE", "postgres")
+    get_settings.cache_clear()
+    try:
+        from app.services.demo_live_stations import enabled
+
+        assert enabled() is True
+    finally:
+        get_settings.cache_clear()
+
+
 def test_demo_stations_stay_empty_without_the_flag(monkeypatch):
     monkeypatch.delenv("LPG_DEMO_STATIONS", raising=False)
     get_settings.cache_clear()

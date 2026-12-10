@@ -64,6 +64,8 @@ services:
       SENSOR_STALE_SECONDS: ${SENSOR_STALE_SECONDS:-600}
       SHELLY_POLL_SECONDS: ${SHELLY_POLL_SECONDS:-300}
       SHELLY_POLLER_ENABLED: ${SHELLY_POLLER_ENABLED:-false}
+      # Aibi и Aida на публичной витрине. false в deploy/.env выключает.
+      LPG_DEMO_STATIONS: ${LPG_DEMO_STATIONS:-true}
       STATE_PATH: /data/state.json
     volumes:
       - lpg_state:/data
