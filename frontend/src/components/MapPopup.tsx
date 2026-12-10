@@ -1,6 +1,7 @@
+import { useState } from "react";
 import type { CatalogStation, CatalogTruck } from "../api/client";
 import { dateTime, liters, percentLabel, phaseLabel, stationRegion } from "../format";
-import type { Refinery } from "../refineries";
+import { refineryGas, truckLoadLiters, type Refinery } from "../refineries";
 import {
   gaugePercent,
   isLowFill,
@@ -15,6 +16,7 @@ export default function MapPopup({
   truck,
   station,
   factory,
+  trucks = [],
   onClose,
   onOpenStation,
   onOpenAdminStation,
@@ -23,6 +25,7 @@ export default function MapPopup({
   truck?: CatalogTruck | null;
   station?: CatalogStation | null;
   factory?: Refinery | null;
+  trucks?: CatalogTruck[];
   onClose: () => void;
   onOpenStation?: (id: string) => void;
   onOpenAdminStation?: (id: string) => void;
@@ -80,25 +83,7 @@ export default function MapPopup({
         </>
       ) : null}
 
-      {factory ? (
-        <>
-          <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
-            <span className="kicker" style={{ margin: 0 }}>
-              НПЗ
-            </span>
-          </div>
-          <h2>{factory.name}</h2>
-          <p className="dash-muted" style={{ margin: "0 0 10px" }}>
-            {factory.city}, {factory.address}
-          </p>
-          <dl className="kv">
-            <dt>Координаты</dt>
-            <dd>
-              {factory.lat.toFixed(4)}, {factory.lon.toFixed(4)}
-            </dd>
-          </dl>
-        </>
-      ) : null}
+      {factory ? <FactoryCard key={factory.id} factory={factory} trucks={trucks} /> : null}
 
       {station ? (
         <>
@@ -211,5 +196,62 @@ export default function MapPopup({
         </>
       ) : null}
     </aside>
+  );
+}
+
+function FactoryCard({ factory, trucks }: { factory: Refinery; trucks: CatalogTruck[] }) {
+  const gas = refineryGas(factory.id);
+  const [truckId, setTruckId] = useState("");
+  const chosen = trucks.find((row) => row.id === truckId) ?? null;
+  const loaded = chosen ? truckLoadLiters(gas, chosen.id) : 0;
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+        <span className="kicker" style={{ margin: 0 }}>
+          НПЗ
+        </span>
+        <span className="badge">{factory.region}</span>
+      </div>
+      <h2>{factory.name}</h2>
+      <p className="dash-muted" style={{ margin: "0 0 10px" }}>
+        {factory.city}, {factory.address}
+      </p>
+      <div className="bal-triad" style={{ marginBottom: 12 }}>
+        <div className="bal-cell">
+          <span>Выделено области</span>
+          <strong>{liters(gas.allocatedLiters)}</strong>
+          <em>{factory.region}</em>
+        </div>
+        <div className="bal-cell">
+          <span>Отгружено</span>
+          <strong>{liters(gas.shippedLiters)}</strong>
+          <em>с завода</em>
+        </div>
+        <div className="bal-cell">
+          <span>В газовоз</span>
+          <strong>{chosen ? liters(loaded) : liters(0)}</strong>
+          <em>{chosen ? chosen.plate_number : "не выбран"}</em>
+        </div>
+      </div>
+      <label className="dash-muted" style={{ display: "block", marginBottom: 6, fontSize: 12 }}>
+        Газовоз
+        <select
+          value={truckId}
+          onChange={(event) => setTruckId(event.target.value)}
+          aria-label="Газовоз для отгрузки"
+          style={{ display: "block", width: "100%", marginTop: 6 }}
+        >
+          <option value="">Выберите газовоз</option>
+          {trucks.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.plate_number}
+              {row.carrier_name ? ` · ${row.carrier_name}` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {trucks.length === 0 ? <p className="dash-muted" style={{ margin: "8px 0 0" }}>Газовозы не заведены.</p> : null}
+    </>
   );
 }

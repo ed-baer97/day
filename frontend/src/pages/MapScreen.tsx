@@ -283,6 +283,7 @@ export default function MapScreen({
             truck={selectedTruck}
             station={selectedStation}
             factory={selectedRefinery}
+            trucks={trucks}
             onClose={() => onSelect(null)}
             onOpenStation={onOpenStationPage}
             onOpenAdminStation={onOpenAdminStation}
