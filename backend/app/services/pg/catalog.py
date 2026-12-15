@@ -100,6 +100,8 @@ def _state(row: Tank) -> TankIngestState:
             tank_id=row.id,
             calibrated=cal is not None,
             calibration=cal,
+            tank_code=row.code,
+            capacity_liters=row.capacity_liters,
         )
     )
 

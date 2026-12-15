@@ -105,6 +105,9 @@ class TankIngestState(BaseModel):
     cal_low_percent: float | None = None
     cal_high_volts: float | None = None
     cal_high_percent: float | None = None
+    tank_code: str | None = None
+    capacity_liters: float | None = None
+    fill_percent: float | None = None
 
 
 class DispenseBatchIngest(BaseModel):

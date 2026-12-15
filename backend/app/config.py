@@ -50,10 +50,6 @@ class Settings(BaseSettings):
     # Нет замера дольше порога — на витрине «нет связи». Env перекрывает.
     sensor_stale_seconds: float = SENSOR_STALE_SECONDS
 
-    # Выступление: Aibi и Aida на витрине выглядят как живые с 1 ноября 2026.
-    # Вырезать — удалить app/services/demo_live_stations.py, вызовы overlay и эту переменную.
-    lpg_demo_stations: bool = False
-
     # Вход в учёт. На площадке задайте свои ADMIN_USERNAME, ADMIN_PASSWORD и AUTH_SECRET.
     admin_username: str = "admin"
     admin_password: str = "lpg-admin"

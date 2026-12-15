@@ -64,6 +64,22 @@ class DispenseRow:
         return round(self.volume_liters * self.price_kzt_per_liter, 2)
 
 
+@dataclass(frozen=True)
+class TankLiveStateRow:
+    tank_id: str
+    tank_code: str | None
+    capacity_liters: float | None
+    actual_remainder_liters: float | None
+    calculated_remainder_liters: float | None
+    fill_percent: float | None
+    delta_liters: float | None
+    balance_status: str
+    calibrated: bool
+    last_volts: float | None
+    last_measured_at: str | None
+    fetched_at: str
+
+
 @overload
 def parse_iso_datetime(raw: datetime) -> datetime: ...
 
@@ -221,6 +237,21 @@ class EdgeDatabase:
                     valid INTEGER NOT NULL,
                     note TEXT,
                     recorded_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS tank_live_state (
+                    tank_id TEXT PRIMARY KEY,
+                    tank_code TEXT,
+                    capacity_liters REAL,
+                    actual_remainder_liters REAL,
+                    calculated_remainder_liters REAL,
+                    fill_percent REAL,
+                    delta_liters REAL,
+                    balance_status TEXT NOT NULL DEFAULT 'unknown',
+                    calibrated INTEGER NOT NULL DEFAULT 0,
+                    last_volts REAL,
+                    last_measured_at TEXT,
+                    fetched_at TEXT NOT NULL
                 );
 
                 CREATE INDEX IF NOT EXISTS ix_dispenses_finished_at
@@ -702,7 +733,108 @@ class EdgeDatabase:
             "last_auth_error": None,
             "outbox_sent": 0,
             "pumps": [],
+            "tank": None,
         }
+
+    def upsert_tank_live_state(
+        self,
+        *,
+        tank_id: str,
+        tank_code: str | None = None,
+        capacity_liters: float | None = None,
+        actual_remainder_liters: float | None = None,
+        calculated_remainder_liters: float | None = None,
+        fill_percent: float | None = None,
+        delta_liters: float | None = None,
+        balance_status: str = "unknown",
+        calibrated: bool = False,
+        last_volts: float | None = None,
+        last_measured_at: str | None = None,
+        fetched_at: datetime | None = None,
+    ) -> None:
+        """Сохраняет последнее известное состояние резервуара (с VPS/датчика) для монитора tty1."""
+        stamp = parse_iso_datetime(fetched_at or datetime.now(timezone.utc)).isoformat()
+        with self._lock, self._session() as conn:
+            conn.execute(
+                """
+                INSERT INTO tank_live_state (
+                    tank_id, tank_code, capacity_liters,
+                    actual_remainder_liters, calculated_remainder_liters,
+                    fill_percent, delta_liters, balance_status, calibrated,
+                    last_volts, last_measured_at, fetched_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(tank_id) DO UPDATE SET
+                    tank_code = COALESCE(excluded.tank_code, tank_live_state.tank_code),
+                    capacity_liters = COALESCE(excluded.capacity_liters, tank_live_state.capacity_liters),
+                    actual_remainder_liters = excluded.actual_remainder_liters,
+                    calculated_remainder_liters = excluded.calculated_remainder_liters,
+                    fill_percent = excluded.fill_percent,
+                    delta_liters = excluded.delta_liters,
+                    balance_status = excluded.balance_status,
+                    calibrated = excluded.calibrated,
+                    last_volts = excluded.last_volts,
+                    last_measured_at = excluded.last_measured_at,
+                    fetched_at = excluded.fetched_at
+                """,
+                (
+                    tank_id,
+                    tank_code,
+                    capacity_liters,
+                    actual_remainder_liters,
+                    calculated_remainder_liters,
+                    fill_percent,
+                    delta_liters,
+                    balance_status or "unknown",
+                    1 if calibrated else 0,
+                    last_volts,
+                    last_measured_at,
+                    stamp,
+                ),
+            )
+
+    def get_tank_live_state(self, tank_id: str | None = None) -> TankLiveStateRow | None:
+        """Возвращает сохранённое состояние резервуара (для read-only монитора и статуса)."""
+        if self._read_only and not self.db_path.is_file():
+            return None
+        try:
+            with self._lock, self._session() as conn:
+                row = None
+                cleaned_id = (tank_id or "").strip()
+                if cleaned_id:
+                    row = conn.execute(
+                        "SELECT * FROM tank_live_state WHERE tank_id = ? LIMIT 1",
+                        (cleaned_id,),
+                    ).fetchone()
+                if row is None:
+                    row = conn.execute(
+                        "SELECT * FROM tank_live_state ORDER BY fetched_at DESC LIMIT 1"
+                    ).fetchone()
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).lower():
+                return None
+            raise
+        if row is None:
+            return None
+        return TankLiveStateRow(
+            tank_id=str(row["tank_id"]),
+            tank_code=None if row["tank_code"] is None else str(row["tank_code"]),
+            capacity_liters=None if row["capacity_liters"] is None else float(row["capacity_liters"]),
+            actual_remainder_liters=(
+                None if row["actual_remainder_liters"] is None else float(row["actual_remainder_liters"])
+            ),
+            calculated_remainder_liters=(
+                None
+                if row["calculated_remainder_liters"] is None
+                else float(row["calculated_remainder_liters"])
+            ),
+            fill_percent=None if row["fill_percent"] is None else float(row["fill_percent"]),
+            delta_liters=None if row["delta_liters"] is None else float(row["delta_liters"]),
+            balance_status=str(row["balance_status"] or "unknown"),
+            calibrated=bool(row["calibrated"]),
+            last_volts=None if row["last_volts"] is None else float(row["last_volts"]),
+            last_measured_at=None if row["last_measured_at"] is None else str(row["last_measured_at"]),
+            fetched_at=str(row["fetched_at"]),
+        )
 
     def list_dispenses(self, *, limit: int = 50) -> list[DispenseRow]:
         if self._read_only and not self.db_path.is_file():
@@ -788,6 +920,14 @@ class EdgeDatabase:
                 pumps = conn.execute(
                     "SELECT * FROM pump_live_state ORDER BY pump_address ASC"
                 ).fetchall()
+                tank_row = None
+                try:
+                    tank_row = conn.execute(
+                        "SELECT * FROM tank_live_state ORDER BY fetched_at DESC LIMIT 1"
+                    ).fetchone()
+                except sqlite3.OperationalError as exc:
+                    if "no such table" not in str(exc).lower():
+                        raise
         except sqlite3.OperationalError as exc:
             if self._read_only and "no such table" in str(exc).lower():
                 return self._empty_summary()
@@ -802,6 +942,7 @@ class EdgeDatabase:
             "last_auth_error": auth_blocked["last_err"] if auth_blocked else None,
             "outbox_sent": int(sent["cnt"]) if sent else 0,
             "pumps": [dict(row) for row in pumps],
+            "tank": dict(tank_row) if tank_row is not None else None,
         }
 
     def active_dispensing_pumps(

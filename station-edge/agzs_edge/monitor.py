@@ -1,7 +1,8 @@
-"""Консольный монитор статистики по колонкам за смену (в том числе для /dev/tty1 без GUI).
+"""Консольный монитор наполненности резервуара и статистики по колонкам за смену (в том числе для /dev/tty1 без GUI).
 
 Показывает на экране:
 - текущую смену и статус выгрузки на VPS;
+- наполненность резервуара (шкала %, фактический и книжный остаток, дельта, время замера);
 - сводку по каждой колонке (№ колонки, статус ТРК, время, цена, число наливов, объём, сумма);
 - журнал последних наливов за смену (№ колонки, время, режим, объём, цена, сумма, статус VPS);
 - строку «ИТОГО ЗА СМЕНУ».
@@ -35,11 +36,38 @@ _SHORT_STATE_RU: dict[str, str] = {
 }
 
 
+_TANK_STALE_SECONDS = 600.0
+
+_BALANCE_STATUS_RU: dict[str, str] = {
+    "ok": "Норма",
+    "outside_band": "Вне полосы",
+    "warning": "Внимание",
+    "critical": "Критично",
+    "unknown": "Нет сверки",
+}
+
+
 @dataclass(frozen=True)
 class ShiftWindow:
     start: datetime
     end: datetime
     label: str
+
+
+@dataclass(frozen=True)
+class TankDashboardSummary:
+    tank_id: str
+    tank_code: str
+    capacity_liters: float | None
+    actual_remainder_liters: float | None
+    calculated_remainder_liters: float | None
+    fill_percent: float | None
+    delta_liters: float | None
+    balance_status: str
+    balance_status_ru: str
+    last_measured_time_str: str
+    fetched_time_str: str
+    is_stale: bool
 
 
 @dataclass(frozen=True)
@@ -83,6 +111,7 @@ class ShiftDashboardSnapshot:
     outbox_sent: int
     outbox_auth_blocked: int = 0
     update_state: UpdateProgressState | None = None
+    tank: TankDashboardSummary | None = None
 
 
 def _local_tz() -> tzinfo:
@@ -152,6 +181,24 @@ def _mode_label(mode: str) -> str:
     return mode or "—"
 
 
+def _format_liters(value: float | None) -> str:
+    if value is None:
+        return "—"
+    rounded_int = round(value)
+    if abs(value - rounded_int) < 0.05:
+        return f"{int(rounded_int):,}".replace(",", " ")
+    return f"{value:,.1f}".replace(",", " ")
+
+
+def _render_fill_bar(percent: float | None, width: int = 16) -> str:
+    if percent is None:
+        return "[" + "░" * width + "]"
+    clamped = max(0.0, min(100.0, percent))
+    filled = int(round((clamped / 100.0) * width))
+    filled = max(0, min(width, filled))
+    return "[" + ("█" * filled) + ("░" * (width - filled)) + "]"
+
+
 def _format_money(value: float, currency: str, width: int = 12) -> str:
     formatted = f"{value:,.2f}".replace(",", " ")
     full = f"{formatted} {currency}" if currency else formatted
@@ -181,10 +228,11 @@ def build_shift_snapshot(
     settings: EdgeSettings,
     *,
     now: datetime | None = None,
-    recent_limit: int = 12,
+    recent_limit: int | None = None,
 ) -> ShiftDashboardSnapshot:
-    """Собирает срез статистики по колонкам и заправкам за текущую смену."""
+    """Собирает срез статистики по резервуару, колонкам и заправкам за текущую смену."""
     local_now = _coerce_local_now(now)
+    eff_recent_limit = settings.monitor_recent_limit if recent_limit is None else recent_limit
 
     tz = local_now.tzinfo
     shift = resolve_shift_window(
@@ -223,7 +271,7 @@ def build_shift_snapshot(
         total_volume_liters += d.volume_liters
         total_amount += amount
 
-        if len(recent_entries) < max(0, recent_limit):
+        if len(recent_entries) < max(0, eff_recent_limit):
             recent_entries.append(
                 ShiftDispenseEntry(
                     id=d.id,
@@ -240,6 +288,35 @@ def build_shift_snapshot(
     raw_update_state = read_update_state(settings)
     active_update = raw_update_state if (raw_update_state and raw_update_state.in_progress) else None
 
+    raw_tank = db.get_tank_live_state(settings.tank_id or None)
+    tank_summary: TankDashboardSummary | None = None
+    if raw_tank is not None:
+        eff_cap = raw_tank.capacity_liters or settings.tank_capacity_liters
+        eff_actual = raw_tank.actual_remainder_liters
+        eff_fill = raw_tank.fill_percent
+        if eff_fill is None and eff_actual is not None and eff_cap is not None and eff_cap > 0:
+            eff_fill = round(max(0.0, min(100.0, eff_actual / eff_cap * 100.0)), 1)
+        ref_dt = parse_iso_datetime(raw_tank.last_measured_at or "") or parse_iso_datetime(raw_tank.fetched_at)
+        is_stale = False
+        if ref_dt is not None:
+            age_sec = (local_now.astimezone(timezone.utc) - ref_dt).total_seconds()
+            is_stale = age_sec > _TANK_STALE_SECONDS
+        status_code = raw_tank.balance_status or "unknown"
+        tank_summary = TankDashboardSummary(
+            tank_id=raw_tank.tank_id,
+            tank_code=raw_tank.tank_code or "Р-1",
+            capacity_liters=eff_cap,
+            actual_remainder_liters=eff_actual,
+            calculated_remainder_liters=raw_tank.calculated_remainder_liters,
+            fill_percent=eff_fill,
+            delta_liters=raw_tank.delta_liters,
+            balance_status=status_code,
+            balance_status_ru=_BALANCE_STATUS_RU.get(status_code, status_code),
+            last_measured_time_str=_format_local_time(raw_tank.last_measured_at or "", tz),
+            fetched_time_str=_format_local_time(raw_tank.fetched_at, tz),
+            is_stale=is_stale,
+        )
+
     pump_summaries: list[PumpShiftSummary] = []
     for addr in addresses:
         live = live_by_addr.get(addr, {})
@@ -247,6 +324,14 @@ def build_shift_snapshot(
         state_name = str(live.get("state_name", "NO_DATA"))
         current_price = float(live.get("price_kzt_per_liter", 0.0) or 0.0)
         live_volume_ml = int(live.get("volume_ml", 0) or 0)
+
+        if active_update is not None:
+            pump_label = "ОБНОВЛЕНИЕ"
+        elif state_code == "03" and live_volume_ml > 0:
+            live_l = live_volume_ml / 1000.0
+            pump_label = f"Нал. {live_l:.1f}л" if live_l < 100 else f"Нал.{live_l:.0f}л"
+        else:
+            pump_label = _state_label(state_code, state_name)
 
         addr_rows = dispenses_by_addr.get(addr, [])
         if addr_rows:
@@ -261,7 +346,7 @@ def build_shift_snapshot(
                 pump_address=addr,
                 state_code=state_code,
                 state_name=state_name,
-                state_label_ru="ОБНОВЛЕНИЕ" if active_update is not None else _state_label(state_code, state_name),
+                state_label_ru=pump_label,
                 current_price=current_price,
                 live_volume_ml=live_volume_ml,
                 last_time_str=last_time_str,
@@ -285,6 +370,7 @@ def build_shift_snapshot(
         outbox_sent=int(summary.get("outbox_sent", 0) or 0),
         outbox_auth_blocked=int(summary.get("outbox_auth_blocked", 0) or 0),
         update_state=active_update,
+        tank=tank_summary,
     )
 
 
@@ -329,9 +415,12 @@ def render_shift_dashboard(snapshot: ShiftDashboardSnapshot, *, kiosk: bool = Fa
     now_str = snapshot.generated_at.strftime("%d.%m.%Y %H:%M:%S")
 
     lines: list[str] = [
-        f" АГЗС {station_code} — МОНИТОР КОЛОНОК".ljust(58) + now_str.rjust(22),
-        f" {snapshot.shift.label}: {shift_start} – {shift_end} | "
-        f"VPS: отпр. {snapshot.outbox_sent}, очер. {snapshot.outbox_pending}",
+        _clip(f" АГЗС {station_code} — РЕЗЕРВУАР И КОЛОНКИ", 58).ljust(58) + now_str.rjust(22),
+        _clip(
+            f" {snapshot.shift.label}: {shift_start} – {shift_end} | "
+            f"VPS: отпр. {snapshot.outbox_sent}, очер. {snapshot.outbox_pending}",
+            80,
+        ),
         "",
     ]
     if snapshot.outbox_auth_blocked > 0:
@@ -367,7 +456,51 @@ def render_shift_dashboard(snapshot: ShiftDashboardSnapshot, *, kiosk: bool = Fa
             ]
         )
 
-    lines.append(" [1] СТАТИСТИКА ПО КОЛОНКАМ ЗА СМЕНУ")
+    lines.append(" [1] НАПОЛНЕННОСТЬ РЕЗЕРВУАРА")
+    if snapshot.tank is None:
+        lines.append(_border([76], "┌", "┬", "┐"))
+        lines.append(_format_row([("Нет данных резервуара (ожидание синхронизации с VPS / датчиком)", 76, "center")]))
+        lines.append(_border([76], "└", "┴", "┘"))
+    else:
+        tank = snapshot.tank
+        tank_code = _sanitize_tty_text(tank.tank_code or "Р-1")
+        if tank.fill_percent is not None:
+            bar = _render_fill_bar(tank.fill_percent, width=16)
+            tank_left_1 = f"Бак {tank_code} {bar} {tank.fill_percent:.1f}%"
+        else:
+            tank_left_1 = f"Бак {tank_code} (ёмкость не задана)"
+
+        if tank.actual_remainder_liters is not None and tank.capacity_liters is not None:
+            tank_right_1 = f"Факт: {_format_liters(tank.actual_remainder_liters)} / {_format_liters(tank.capacity_liters)} л"
+        elif tank.actual_remainder_liters is not None:
+            tank_right_1 = f"Факт: {_format_liters(tank.actual_remainder_liters)} л"
+        else:
+            tank_right_1 = "Факт: нет данных датчика"
+
+        status_ru = _sanitize_tty_text(tank.balance_status_ru)
+        if tank.calculated_remainder_liters is not None and tank.delta_liters is not None:
+            sign = "+" if tank.delta_liters > 0 else ("-" if tank.delta_liters < 0 else "")
+            delta_txt = f"{sign}{_format_liters(abs(tank.delta_liters))}"
+            tank_left_2 = f"Книга: {_format_liters(tank.calculated_remainder_liters)} л | Δ {delta_txt} л ({status_ru})"
+        elif tank.calculated_remainder_liters is not None:
+            tank_left_2 = f"Книга: {_format_liters(tank.calculated_remainder_liters)} л ({status_ru})"
+        else:
+            tank_left_2 = f"Книга: — | Статус: {status_ru}"
+
+        if tank.is_stale:
+            tank_right_2 = f"Замер: {tank.last_measured_time_str} !УСТАРЕЛО"
+        else:
+            tank_right_2 = f"Замер: {tank.last_measured_time_str} | VPS: {tank.fetched_time_str}"
+
+        # Сумма ширин: 38 + 35 + 7 обрамление = ровно 80 символов
+        t_widths = [38, 35]
+        lines.append(_border(t_widths, "┌", "┬", "┐"))
+        lines.append(_format_row([(tank_left_1, 38, "left"), (tank_right_1, 35, "right")]))
+        lines.append(_format_row([(tank_left_2, 38, "left"), (tank_right_2, 35, "right")]))
+        lines.append(_border(t_widths, "└", "┴", "┘"))
+
+    lines.append("")
+    lines.append(" [2] СТАТИСТИКА ПО КОЛОНКАМ ЗА СМЕНУ")
 
     # Сумма ширин: 6 + 11 + 8 + 8 + 4 + 9 + 12 = 58 + 22 обрамление = ровно 80 символов
     p_widths = [6, 11, 8, 8, 4, 9, 12]
@@ -420,7 +553,7 @@ def render_shift_dashboard(snapshot: ShiftDashboardSnapshot, *, kiosk: bool = Fa
     lines.append(_border(p_total_widths, "└", "┴", "┘"))
 
     lines.append("")
-    lines.append(" [2] ПОСЛЕДНИЕ НАЛИВЫ ЗА СМЕНУ")
+    lines.append(" [3] ПОСЛЕДНИЕ НАЛИВЫ ЗА СМЕНУ")
 
     # Сумма ширин: 6 + 8 + 9 + 9 + 8 + 12 + 3 = 55 + 22 обрамление + 3 = 80 символов
     d_widths = [6, 8, 9, 9, 8, 12, 3]
@@ -496,7 +629,7 @@ def run_monitor_loop(
     *,
     once: bool = False,
     refresh_sec: float | None = None,
-    recent_limit: int = 12,
+    recent_limit: int | None = None,
     kiosk: bool = False,
 ) -> int:
     """Запускает однократный вывод или цикл обновления табло статистики на экране."""

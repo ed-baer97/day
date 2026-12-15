@@ -35,7 +35,6 @@ def list_public_stations() -> list[PublicStationOut]:
 
     now = datetime.now(timezone.utc)
     pairs = list_active_stations_with_tanks()
-    from app.services.demo_live_stations import overlay_public_tanks
 
     rows: list[PublicStationOut] = []
     for station, tank_outs in pairs:
@@ -50,7 +49,6 @@ def list_public_stations() -> list[PublicStationOut]:
             )
             for tank in tank_outs
         ]
-        tanks = overlay_public_tanks(station.code, tanks, now)
         rows.append(
             PublicStationOut(
                 code=station.code,

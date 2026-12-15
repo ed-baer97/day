@@ -277,27 +277,14 @@ def rotate_tank_token(station_id: UUID, tank_id: UUID) -> TankDevice:
 
 
 def list_tank_devices(station_id: UUID) -> list[TankDevice]:
-    from app.services.demo_live_stations import demo_device
-
-    rows = backend().list_tank_devices(station_id)
-    if rows:
-        return rows
-    device = demo_device(station_id)
-    return [device] if device is not None else rows
+    return backend().list_tank_devices(station_id)
 
 
 def list_station_tanks_out(station_id: UUID) -> list[TankOut]:
-    from app.services.demo_live_stations import overlay_tank_out
-
-    return overlay_tank_out(station_id, backend().list_station_tanks_out(station_id))
+    return backend().list_station_tanks_out(station_id)
 
 
 def get_tank_device(station_id: UUID, tank_id: UUID) -> TankDevice:
-    from app.services.demo_live_stations import demo_device_by_id
-
-    device = demo_device_by_id(station_id, tank_id)
-    if device is not None:
-        return device
     return backend().get_tank_device(station_id, tank_id)
 
 
@@ -512,19 +499,11 @@ def delete_station_cashier(station_id: UUID, username: str) -> None:
 
 
 def list_level_readings(station_id: UUID, tank_id: UUID, **kwargs):
-    from app.services.demo_live_stations import demo_readings
-
-    demo = demo_readings(station_id, tank_id, **kwargs)
-    if demo is not None:
-        return demo
     return backend().list_level_readings(station_id, tank_id, **kwargs)
 
 
 def list_level_series(station_ids: list[UUID], **kwargs):
-    from app.services.demo_live_stations import overlay_level_series
-
-    rows = backend().list_level_series(station_ids, **kwargs)
-    return overlay_level_series(rows, station_ids, **kwargs)
+    return backend().list_level_series(station_ids, **kwargs)
 
 
 def list_dispense_records(station_id: UUID, **kwargs):

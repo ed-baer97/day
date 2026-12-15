@@ -142,6 +142,69 @@ def _is_non_bool_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _as_optional_float(value: object) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def parse_tank_state_payload(
+    raw_text: str,
+    *,
+    fallback_tank_id: str = "",
+    fallback_capacity_liters: float | None = None,
+) -> dict[str, object] | None:
+    """Разбирает ответ `GET /api/v1/ingest/tanks/{tank_id}` в параметры для SQLite `tank_live_state`."""
+    try:
+        body = json.loads(raw_text)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(body, dict):
+        return None
+
+    actual = _as_optional_float(body.get("actual_remainder_liters"))
+    calculated = _as_optional_float(body.get("calculated_remainder_liters"))
+    raw_tank_id = str(body.get("tank_id") or fallback_tank_id or "").strip()
+    if not raw_tank_id:
+        if actual is None and calculated is None:
+            return None
+        raw_tank_id = "primary"
+
+    raw_code = body.get("tank_code")
+    tank_code = str(raw_code).strip() if isinstance(raw_code, str) and raw_code.strip() else None
+
+    capacity = _as_optional_float(body.get("capacity_liters"))
+    if capacity is None or capacity <= 0:
+        capacity = (
+            float(fallback_capacity_liters)
+            if fallback_capacity_liters is not None and fallback_capacity_liters > 0
+            else None
+        )
+
+    fill_percent = _as_optional_float(body.get("fill_percent"))
+    if fill_percent is None and actual is not None and capacity is not None and capacity > 0:
+        fill_percent = round(max(0.0, min(100.0, actual / capacity * 100.0)), 1)
+
+    raw_status = body.get("balance_status")
+    balance_status = str(raw_status).strip() if isinstance(raw_status, str) and raw_status.strip() else "unknown"
+    raw_measured = body.get("last_measured_at")
+    last_measured_at = str(raw_measured).strip() if isinstance(raw_measured, str) and raw_measured.strip() else None
+
+    return {
+        "tank_id": raw_tank_id,
+        "tank_code": tank_code,
+        "capacity_liters": capacity,
+        "actual_remainder_liters": actual,
+        "calculated_remainder_liters": calculated,
+        "fill_percent": fill_percent,
+        "delta_liters": _as_optional_float(body.get("delta_liters")),
+        "balance_status": balance_status,
+        "calibrated": bool(body.get("calibrated", False)),
+        "last_volts": _as_optional_float(body.get("last_volts")),
+        "last_measured_at": last_measured_at,
+    }
+
+
 def post_dispense_to_vps(
     base_url: str,
     device_token: str,

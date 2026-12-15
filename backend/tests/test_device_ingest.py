@@ -460,3 +460,56 @@ def test_level_is_stored_only_when_percent_changes():
     assert recorded.status_code == 200
     assert recorded.json()["message"] == "level accepted"
     assert client.get(f"/api/v1/ingest/tanks/{TANK}").json()["last_volts"] == pytest.approx(3.21)
+
+
+def test_ingest_tank_state_exposes_code_capacity_and_fill_percent(monkeypatch):
+    from app.auth import reset_auth_state
+    from app.services.catalog import reset_catalog
+
+    reset_auth_state()
+    reset_catalog()
+    reset_device_ingest()
+    monkeypatch.setenv("AUTH_DISABLED", "false")
+    monkeypatch.setenv("AUTH_SECRET", "tank-state-test-secret")
+    monkeypatch.setenv("ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "lpg-admin")
+    get_settings.cache_clear()
+
+    sec_client = TestClient(create_app())
+    admin_tok = sec_client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "lpg-admin"},
+    ).json()["token"]
+    admin_h = {"Authorization": f"Bearer {admin_tok}"}
+
+    sid = "a1111111-1111-1111-1111-111111111101"
+    tank = sec_client.post(
+        f"/api/v1/stations/{sid}/devices",
+        json={"code": "Р-1", "capacity_liters": 10000},
+        headers=admin_h,
+    ).json()
+    dev_h = {"X-Device-Token": tank["ingest_token"]}
+
+    lvl = sec_client.post(
+        "/api/v1/ingest/level",
+        headers=dev_h,
+        json={
+            "actual_remainder_liters": 6850,
+            "recorded_at": "2026-10-04T12:00:00Z",
+            "source_event_id": "lvl-pct-1",
+        },
+    )
+    assert lvl.status_code == 200
+
+    state_resp = sec_client.get(f"/api/v1/ingest/tanks/{tank['id']}", headers=dev_h)
+    assert state_resp.status_code == 200
+    body = state_resp.json()
+    assert body["tank_code"] == "Р-1"
+    assert body["capacity_liters"] == pytest.approx(10000.0)
+    assert body["actual_remainder_liters"] == pytest.approx(6850.0)
+    assert body["fill_percent"] == pytest.approx(69.0)
+    assert body["balance_status"] == "ok"
+
+    reset_auth_state()
+    reset_catalog()
+    get_settings.cache_clear()

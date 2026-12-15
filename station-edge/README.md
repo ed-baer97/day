@@ -125,7 +125,11 @@ AGZS_LOCK_BUTTONS_ON_UPDATE=0
 
 ## 4. Табло статистики на мониторе Linux-сервера (`/dev/tty1` без GUI и без пароля)
 
-Если на АГЗС стоит сервер Linux без графического интерфейса, команда `monitor --kiosk` позволяет при подключении монитора сразу выводить на экран `/dev/tty1` таблицу по колонкам (номер колонки, время, объём, цена, сумма и «ИТОГО ЗА СМЕНУ») без входа под паролем администратора. Скрипт открывает `station_edge.db` строго в режиме чтения (`read_only=True`).
+Если на АГЗС стоит сервер Linux без графического интерфейса, команда `monitor --kiosk` позволяет при подключении монитора сразу выводить на экран `/dev/tty1` без входа под паролем администратора:
+- **наполненность резервуара** (шкала %, фактический остаток / ёмкость, книжный остаток, дельта и время последнего замера);
+- **отпуск по колонкам** за текущую смену (номер колонки, статус ТРК / живой налив, время, цена, число наливов, объём, сумма, журнал последних наливов и «ИТОГО ЗА СМЕНУ»).
+
+Скрипт открывает `station_edge.db` строго в режиме чтения (`read_only=True`) и не получает секреты (`AGZS_DEVICE_TOKEN`). Актуальные данные по резервуару периодически подтягивает с VPS фоновый сервис `station-edge.service` (раз в `AGZS_TANK_POLL_INTERVAL_SEC`, по умолчанию 30 с) и кэширует в локальной `station_edge.db`.
 
 ### Настройка автозапуска на `/dev/tty1` через `systemd`
 
@@ -138,13 +142,21 @@ AGZS_LOCK_BUTTONS_ON_UPDATE=0
    sudo chgrp station-edge /opt/station-edge/.env && sudo chmod 640 /opt/station-edge/.env
    sudo chgrp -R station-edge /opt/station-edge/.venv
    ```
-2. Настройте смену в `/opt/station-edge/.env`:
+2. Настройте параметры табло в `/opt/station-edge/monitor.env` (без токена и ключей подписи, на основе [`monitor.env.example`](monitor.env.example)):
+   ```bash
+   sudo cp /opt/station-edge/monitor.env.example /opt/station-edge/monitor.env
+   sudo chgrp station-edge /opt/station-edge/monitor.env && sudo chmod 640 /opt/station-edge/monitor.env
+   ```
    ```ini
+   AGZS_STATION_CODE=AKT-12MKR
+   AGZS_PUMP_ADDRESSES=1,2
    AGZS_SHIFT_START_HOUR=8
    AGZS_SHIFT_HOURS=12
    AGZS_MONITOR_REFRESH_SEC=2.0
+   AGZS_MONITOR_RECENT_LIMIT=8
    AGZS_CURRENCY=₸
    ```
+   А в основном `/opt/station-edge/.env` (для `station-edge.service`) при необходимости задайте период опроса резервуара `AGZS_TANK_POLL_INTERVAL_SEC=30.0`.
 3. Установите юнит [`station-edge-monitor.service`](station-edge-monitor.service) и вытесните экран ввода пароля `getty@tty1`:
    ```bash
    sudo cp /opt/station-edge/station-edge-monitor.service /etc/systemd/system/

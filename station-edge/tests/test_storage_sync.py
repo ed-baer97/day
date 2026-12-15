@@ -672,3 +672,77 @@ def test_purge_sent_outbox_drops_only_old_deliveries(tmp_path: Path) -> None:
     assert synced["still-pending"] is False
 
 
+def test_parse_tank_state_payload_and_service_refresh(monkeypatch, tmp_path: Path) -> None:
+    from agzs_edge.sync import parse_tank_state_payload
+
+    assert parse_tank_state_payload("not-json") is None
+    assert parse_tank_state_payload("[]") is None
+    assert parse_tank_state_payload("{}") is None
+
+    # Булевы значения не должны попадать в числовые поля, а capacity/fill_percent подхватываются из fallback
+    parsed = parse_tank_state_payload(
+        json.dumps(
+            {
+                "tank_id": "b2222222-2222-2222-2222-222222222201",
+                "tank_code": "R-2",
+                "actual_remainder_liters": 4000,
+                "calculated_remainder_liters": True,
+                "balance_status": "ok",
+                "calibrated": True,
+                "last_measured_at": "2026-12-10T09:00:00Z",
+            }
+        ),
+        fallback_capacity_liters=8000.0,
+    )
+    assert parsed is not None
+    assert parsed["tank_code"] == "R-2"
+    assert parsed["capacity_liters"] == 8000.0
+    assert parsed["fill_percent"] == 50.0
+    assert parsed["calculated_remainder_liters"] is None
+
+    db = EdgeDatabase(tmp_path / "tank_sync.db")
+    settings = EdgeSettings(
+        source_mode="emulator",
+        db_path=tmp_path / "tank_sync.db",
+        vps_base_url="https://vps.example.com",
+        device_token="tok-tank",
+        station_code="AKT-1",
+        station_id="a2222222-2222-2222-2222-222222222201",
+        tank_id="b2222222-2222-2222-2222-222222222201",
+        sync_enabled=True,
+    )
+    svc = StationEdgeService(settings, db=db)
+
+    payload = json.dumps(
+        {
+            "station_id": settings.station_id,
+            "tank_id": settings.tank_id,
+            "tank_code": "Р-1",
+            "capacity_liters": 10000.0,
+            "actual_remainder_liters": 7250.0,
+            "calculated_remainder_liters": 7230.0,
+            "fill_percent": 72.5,
+            "delta_liters": 20.0,
+            "balance_status": "ok",
+            "calibrated": True,
+            "last_volts": 3.6,
+            "last_measured_at": "2026-12-10T10:15:00Z",
+        }
+    )
+    monkeypatch.setattr(
+        "agzs_edge.service.probe_vps_link",
+        lambda url, tok, tank, **_kw: VpsSendResult(ok=True, status_code=200, response_text=payload),
+    )
+
+    assert svc.refresh_tank_state(observed_at=datetime(2026, 12, 10, 10, 16, 0, tzinfo=timezone.utc)) is True
+    row = db.get_tank_live_state(settings.tank_id)
+    assert row is not None
+    assert row.tank_code == "Р-1"
+    assert row.capacity_liters == 10000.0
+    assert row.actual_remainder_liters == 7250.0
+    assert row.fill_percent == 72.5
+    assert row.balance_status == "ok"
+    assert db.summary()["tank"]["tank_code"] == "Р-1"
+
+
+

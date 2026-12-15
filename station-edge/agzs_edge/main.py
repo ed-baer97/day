@@ -526,6 +526,21 @@ def _cmd_status(args: argparse.Namespace, settings: EdgeSettings) -> int:
     if info.get("outbox_auth_blocked", 0):
         print(f"  Ошибка токена VPS : {info['outbox_auth_blocked']} ({info.get('last_auth_error') or '401/403'})")
 
+    tank = info.get("tank")
+    if isinstance(tank, dict) and tank:
+        print("\n=== Состояние резервуара ===")
+        cap_txt = f" / {tank['capacity_liters']} л" if tank.get("capacity_liters") is not None else " л"
+        pct_txt = f" ({tank['fill_percent']}%)" if tank.get("fill_percent") is not None else ""
+        actual_txt = f"{tank['actual_remainder_liters']}{cap_txt}{pct_txt}" if tank.get("actual_remainder_liters") is not None else "нет данных"
+        calc_txt = f"{tank['calculated_remainder_liters']} л" if tank.get("calculated_remainder_liters") is not None else "—"
+        delta_txt = f"{tank['delta_liters']} л" if tank.get("delta_liters") is not None else "—"
+        print(
+            f"  Резервуар {tank.get('tank_code') or tank.get('tank_id')}: "
+            f"факт={actual_txt}, книга={calc_txt}, дельта={delta_txt}, "
+            f"статус={tank.get('balance_status')}, замер={tank.get('last_measured_at') or '—'}, "
+            f"обновлено={tank.get('fetched_at') or '—'}"
+        )
+
     pumps = info.get("pumps") or []
     if isinstance(pumps, list) and pumps:
         print("\n=== Текущее состояние колонок ===")
@@ -587,12 +602,16 @@ def _cmd_monitor(args: argparse.Namespace, settings: EdgeSettings) -> int:
     if args.refresh is not None and args.refresh <= 0:
         print("Ошибка: --refresh должен быть больше 0", file=sys.stderr)
         return 2
+    recent_limit = settings.monitor_recent_limit if args.limit is None else args.limit
+    if recent_limit < 0:
+        print("Ошибка: --limit должен быть >= 0", file=sys.stderr)
+        return 2
 
     return run_monitor_loop(
         settings,
         once=args.once,
         refresh_sec=args.refresh,
-        recent_limit=args.limit,
+        recent_limit=recent_limit,
         kiosk=args.kiosk,
     )
 
@@ -792,7 +811,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_monitor.add_argument("--once", action="store_true", help="Вывести табло один раз и завершиться")
     p_monitor.add_argument("--refresh", type=float, default=None, help="Интервал обновления экрана (сек.)")
-    p_monitor.add_argument("--limit", type=int, default=12, help="Сколько последних наливов показать в журнале")
+    p_monitor.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Сколько последних наливов показать в журнале (по умолчанию из .env)",
+    )
     p_monitor.add_argument(
         "--shift-start-hour",
         type=int,

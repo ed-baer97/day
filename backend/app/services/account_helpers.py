@@ -172,6 +172,9 @@ def state_to_schema(state: TankBookState) -> TankIngestState:
         cal_low_percent=state.cal_low_percent,
         cal_high_volts=state.cal_high_volts,
         cal_high_percent=state.cal_high_percent,
+        tank_code=state.tank_code,
+        capacity_liters=state.capacity_liters,
+        fill_percent=state.fill_percent,
     )
 
 

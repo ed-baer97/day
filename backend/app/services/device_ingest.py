@@ -255,6 +255,7 @@ def tank_state_or_none(station_id: UUID, tank_id: UUID) -> TankIngestState | Non
         book = _books.get((station_id, tank_id))
         if book is None:
             return None
+        device = _devices_by_tank.get(book.tank_id)
         return state_to_schema(
             build_tank_ingest_state(
                 book,
@@ -262,6 +263,8 @@ def tank_state_or_none(station_id: UUID, tank_id: UUID) -> TankIngestState | Non
                 tank_id=book.tank_id,
                 calibrated=book.calibration is not None,
                 calibration=book.calibration,
+                tank_code=None if device is None else device.code,
+                capacity_liters=None if device is None else device.capacity_liters,
             )
         )
 
@@ -270,6 +273,7 @@ def tank_state(tank_id: UUID) -> TankIngestState:
     with _lock:
         for book in _books.values():
             if book.tank_id == tank_id:
+                device = _devices_by_tank.get(book.tank_id)
                 return state_to_schema(
                     build_tank_ingest_state(
                         book,
@@ -277,6 +281,8 @@ def tank_state(tank_id: UUID) -> TankIngestState:
                         tank_id=book.tank_id,
                         calibrated=book.calibration is not None,
                         calibration=book.calibration,
+                        tank_code=None if device is None else device.code,
+                        capacity_liters=None if device is None else device.capacity_liters,
                     )
                 )
     raise NotFoundError("резервуар ещё не присылал данные")

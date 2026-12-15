@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import signal
 import threading
@@ -28,7 +27,7 @@ from agzs_edge.port_lock import ExclusivePortLock
 from agzs_edge.psu_controller import PsuControlError, Uzsg01PsuController, send_buttons_param_to_pumps
 from agzs_edge.serial_link import AskaLink, SerialAskaLink, build_link
 from agzs_edge.storage import EdgeDatabase
-from agzs_edge.sync import OutboxSyncWorker, probe_vps_link
+from agzs_edge.sync import OutboxSyncWorker, parse_tank_state_payload, probe_vps_link
 from agzs_edge.tracker import CompletedDispense, PumpDispenseTracker
 from agzs_edge.updater import read_update_state, write_update_state
 
@@ -705,6 +704,56 @@ class StationEdgeService:
             except (PsuControlError, Exception) as exc:
                 logger.warning("Колонка #%d: ошибка сверки суммарного счётчика (0.11): %s", addr, exc)
 
+    def _store_tank_state_response(
+        self,
+        response_text: str,
+        *,
+        observed_at: datetime | None = None,
+    ) -> dict[str, object] | None:
+        parsed = parse_tank_state_payload(
+            response_text,
+            fallback_tank_id=self.settings.tank_id,
+            fallback_capacity_liters=self.settings.tank_capacity_liters,
+        )
+        if parsed is None:
+            return None
+        self.db.upsert_tank_live_state(
+            tank_id=str(parsed["tank_id"]),
+            tank_code=parsed["tank_code"],  # type: ignore[arg-type]
+            capacity_liters=parsed["capacity_liters"],  # type: ignore[arg-type]
+            actual_remainder_liters=parsed["actual_remainder_liters"],  # type: ignore[arg-type]
+            calculated_remainder_liters=parsed["calculated_remainder_liters"],  # type: ignore[arg-type]
+            fill_percent=parsed["fill_percent"],  # type: ignore[arg-type]
+            delta_liters=parsed["delta_liters"],  # type: ignore[arg-type]
+            balance_status=str(parsed["balance_status"]),
+            calibrated=bool(parsed["calibrated"]),
+            last_volts=parsed["last_volts"],  # type: ignore[arg-type]
+            last_measured_at=parsed["last_measured_at"],  # type: ignore[arg-type]
+            fetched_at=observed_at,
+        )
+        return parsed
+
+    def refresh_tank_state(self, *, observed_at: datetime | None = None) -> bool:
+        """Запрашивает текущее состояние резервуара с VPS и сохраняет его в локальную SQLite БД."""
+        if (
+            not self.settings.sync_enabled
+            or not self.settings.vps_base_url.strip()
+            or not self.settings.device_token.strip()
+            or not self.settings.tank_id.strip()
+        ):
+            return False
+        result = probe_vps_link(
+            self.settings.vps_base_url,
+            self.settings.device_token,
+            self.settings.tank_id,
+            allow_insecure_http=self.settings.allow_insecure_http,
+        )
+        if not result.ok:
+            logger.debug("Не удалось обновить состояние резервуара с VPS: %s", result.error_text)
+            return False
+        parsed = self._store_tank_state_response(result.response_text, observed_at=observed_at)
+        return parsed is not None
+
     def _announce_vps(self) -> None:
         """Один раз при старте проверяет, что центральный сервер узнаёт токен станции."""
         if not self.settings.sync_enabled:
@@ -724,13 +773,11 @@ class StationEdgeService:
             )
             return
         remainder = ""
-        try:
-            body = json.loads(result.response_text)
-            liters = body.get("actual_remainder_liters")
+        parsed = self._store_tank_state_response(result.response_text)
+        if parsed is not None:
+            liters = parsed.get("actual_remainder_liters")
             if isinstance(liters, (int, float)):
                 remainder = f", остаток резервуара {liters:g} л"
-        except json.JSONDecodeError:
-            pass
         logger.info(
             "Центральный сервер %s принял станцию (HTTP %s%s). Закрытый налив колонки уйдёт в книгу резервуара.",
             self.settings.vps_base_url,
@@ -774,6 +821,7 @@ class StationEdgeService:
                 logger.warning("Ошибка первичного приветствия VPS: %s", exc)
             wait_sec = max(0.1, self.settings.sync_interval_sec) if self.settings.sync_interval_sec > 0 else 0.1
             last_maintenance = time.monotonic()
+            last_tank_poll = time.monotonic()
             while not self._sync_stop_event.is_set():
                 self._sync_wake_event.wait(timeout=wait_sec)
                 self._sync_wake_event.clear()
@@ -785,10 +833,22 @@ class StationEdgeService:
                         self._maintain_outbox()
                     except Exception as exc:
                         logger.warning("Ошибка обслуживания очереди outbox: %s", exc)
+                sent = 0
                 try:
-                    self.sync_worker.flush_due()
+                    sent, _failed = self.sync_worker.flush_due()
                 except Exception as exc:
                     logger.warning("Ошибка фоновой синхронизации с VPS: %s", exc)
+                now_mono = time.monotonic()
+                tank_interval = self.settings.tank_poll_interval_sec
+                if tank_interval > 0 and (
+                    (now_mono - last_tank_poll) >= tank_interval
+                    or (sent > 0 and (now_mono - last_tank_poll) >= 5.0)
+                ):
+                    last_tank_poll = now_mono
+                    try:
+                        self.refresh_tank_state()
+                    except Exception as exc:
+                        logger.warning("Ошибка опроса состояния резервуара: %s", exc)
             try:
                 self.sync_worker.flush_due()
             except Exception as exc:

@@ -30,6 +30,7 @@ from app.domain.calibration import (
     LevelCalibration,
     level_volts_changed,
     percent_to_liters,
+    remainder_fill_percent,
     round_percent,
     volts_to_percent,
 )
@@ -117,9 +118,20 @@ def build_tank_ingest_state(
     tank_id: UUID,
     calibrated: bool,
     calibration: LevelCalibration | None = None,
+    tank_code: str | None = None,
+    capacity_liters: float | None = None,
 ) -> TankBookState:
     """Формирует доменный снимок состояния книги резервуара."""
-    calculated, delta, status = recompute_tank_book(target)
+    eff_capacity = _tank_capacity(target, capacity_liters)
+    if eff_capacity is None and calibration is not None and calibration.capacity_liters > 0:
+        eff_capacity = calibration.capacity_liters
+    eff_code = tank_code if tank_code is not None else getattr(target, "code", None)
+    calculated, delta, status = recompute_tank_book(target, capacity_liters=eff_capacity)
+    fill_percent = (
+        remainder_fill_percent(target.actual_remainder_liters, eff_capacity)
+        if eff_capacity is not None
+        else None
+    )
     return TankBookState(
         station_id=station_id,
         tank_id=tank_id,
@@ -138,6 +150,9 @@ def build_tank_ingest_state(
         cal_low_percent=None if calibration is None else calibration.low_percent,
         cal_high_volts=None if calibration is None else calibration.high_volts,
         cal_high_percent=None if calibration is None else calibration.high_percent,
+        tank_code=eff_code,
+        capacity_liters=eff_capacity,
+        fill_percent=fill_percent,
     )
 
 

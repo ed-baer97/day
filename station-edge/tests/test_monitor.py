@@ -351,3 +351,130 @@ def test_cli_commands_end_to_end(monkeypatch, tmp_path: Path, capsys) -> None:
 
     monkeypatch.setattr("agzs_edge.sync.OutboxSyncWorker.flush_due", lambda self, limit=50: (2, 0))
     assert main(["--env-file", str(env_file), "flush", "--limit", "50"]) == 0
+
+
+def test_monitor_renders_tank_fullness_stale_and_active_dispense(tmp_path: Path) -> None:
+    import sqlite3
+
+    tz = _tz_plus_5()
+    db_path = tmp_path / "tank_monitor.db"
+    db = EdgeDatabase(db_path)
+
+    # 1. Без данных резервуара показывается понятная заглушка, строки <= 80 символов
+    settings = EdgeSettings(
+        db_path=db_path,
+        pump_addresses=(1, 2),
+        station_code="AKT-TANK-01",
+        tank_id="b2222222-2222-2222-2222-222222222201",
+        shift_start_hour=8,
+        shift_hours=12,
+        currency_symbol="₸",
+    )
+    now = datetime(2026, 11, 18, 12, 30, 0, tzinfo=tz)
+    ro_db = EdgeDatabase(db_path, read_only=True)
+    snap_empty = build_shift_snapshot(ro_db, settings, now=now)
+    assert snap_empty.tank is None
+    rendered_empty = render_shift_dashboard(snap_empty, kiosk=True)
+    assert "Нет данных резервуара" in rendered_empty
+    for line in rendered_empty.splitlines():
+        assert len(line) <= 80, f"Строка превышает 80 символов ({len(line)}): {line}"
+
+    # 2. Активный налив на колонке #1 (12500 мл -> Нал. 12.5л) и актуальный резервуар
+    disp_frame = parse_iskra_frame(
+        build_test_response_frame(address=1, state_code="03", price_digits=7200, volume_ml=12500)
+    )
+    db.update_live_state(disp_frame, observed_at=now)
+    db.upsert_tank_live_state(
+        tank_id="b2222222-2222-2222-2222-222222222201",
+        tank_code="R-1",
+        capacity_liters=10000.0,
+        actual_remainder_liters=6850.0,
+        calculated_remainder_liters=6820.0,
+        fill_percent=68.5,
+        delta_liters=30.0,
+        balance_status="ok",
+        calibrated=True,
+        last_volts=3.42,
+        last_measured_at=(now - timedelta(minutes=2)).isoformat(),
+        fetched_at=now - timedelta(seconds=10),
+    )
+
+    snap_full = build_shift_snapshot(ro_db, settings, now=now)
+    assert snap_full.tank is not None
+    assert snap_full.tank.is_stale is False
+    assert snap_full.pumps[0].state_label_ru == "Нал. 12.5л"
+
+    rendered_full = render_shift_dashboard(snap_full, kiosk=True)
+    assert "[1] НАПОЛНЕННОСТЬ РЕЗЕРВУАРА" in rendered_full
+    assert "Бак R-1" in rendered_full
+    assert "68.5%" in rendered_full
+    assert "6 850 / 10 000 л" in rendered_full
+    assert "Книга: 6 820 л" in rendered_full
+    assert "Δ +30 л (Норма)" in rendered_full
+    assert "Нал. 12.5л" in rendered_full
+    assert "!УСТАРЕЛО" not in rendered_full
+    for line in rendered_full.splitlines():
+        assert len(line) <= 80, f"Строка превышает 80 символов ({len(line)}): {line}"
+
+    # 3. Устаревший замер (> 10 минут) помечается !УСТАРЕЛО, и monitor.env без tank_id тоже находит резервуар
+    db.upsert_tank_live_state(
+        tank_id="b2222222-2222-2222-2222-222222222201",
+        tank_code="R-1",
+        capacity_liters=None,
+        actual_remainder_liters=5000.0,
+        calculated_remainder_liters=None,
+        fill_percent=None,
+        delta_liters=None,
+        balance_status="unknown",
+        calibrated=False,
+        last_measured_at=(now - timedelta(minutes=25)).isoformat(),
+        fetched_at=now,
+    )
+    settings_no_tank_id = EdgeSettings(
+        db_path=db_path,
+        pump_addresses=(1,),
+        station_code="AKT-TANK-01",
+        tank_id="",
+        tank_capacity_liters=10000.0,
+    )
+    snap_stale = build_shift_snapshot(ro_db, settings_no_tank_id, now=now)
+    assert snap_stale.tank is not None
+    assert snap_stale.tank.is_stale is True
+    assert snap_stale.tank.fill_percent == 50.0
+    rendered_stale = render_shift_dashboard(snap_stale, kiosk=True)
+    assert "!УСТАРЕЛО" in rendered_stale
+    assert "50.0%" in rendered_stale
+    for line in rendered_stale.splitlines():
+        assert len(line) <= 80, f"Строка превышает 80 символов ({len(line)}): {line}"
+
+    # 4. Обратная совместимость: read_only на БД без таблицы tank_live_state не падает
+    legacy_db_path = tmp_path / "legacy.db"
+    conn = sqlite3.connect(legacy_db_path)
+    conn.execute("CREATE TABLE dispenses (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+    legacy_ro = EdgeDatabase(legacy_db_path, read_only=True)
+    assert legacy_ro.get_tank_live_state() is None
+
+
+def test_monitor_and_tank_env_validations(monkeypatch, tmp_path: Path) -> None:
+    import pytest
+
+    monkeypatch.setenv("AGZS_DB_PATH", str(tmp_path / "env_tank.db"))
+    monkeypatch.setenv("AGZS_TANK_POLL_INTERVAL_SEC", "45")
+    monkeypatch.setenv("AGZS_TANK_CAPACITY_LITERS", "12000")
+    monkeypatch.setenv("AGZS_MONITOR_RECENT_LIMIT", "6")
+    cfg = EdgeSettings.from_env(tmp_path / "missing.env")
+    assert cfg.tank_poll_interval_sec == 45.0
+    assert cfg.tank_capacity_liters == 12000.0
+    assert cfg.monitor_recent_limit == 6
+
+    for bad_key, bad_val in [
+        ("AGZS_TANK_POLL_INTERVAL_SEC", "-1"),
+        ("AGZS_TANK_CAPACITY_LITERS", "0"),
+        ("AGZS_MONITOR_RECENT_LIMIT", "-1"),
+    ]:
+        monkeypatch.setenv(bad_key, bad_val)
+        with pytest.raises(ValueError):
+            EdgeSettings.from_env(tmp_path / "missing.env")
+        monkeypatch.delenv(bad_key, raising=False)

@@ -173,9 +173,12 @@ class EdgeSettings:
     dispenser_map: dict[int, str] = field(default_factory=dict)
     sync_enabled: bool = True
     sync_interval_sec: float = 5.0
+    tank_poll_interval_sec: float = 30.0
+    tank_capacity_liters: float | None = None
     shift_start_hour: int = 8
     shift_hours: int = 12
     monitor_refresh_sec: float = 2.0
+    monitor_recent_limit: int = 8
     monitor_kiosk: bool = False
     currency_symbol: str = "₸"
     update_channel: str = "stable"
@@ -283,6 +286,19 @@ class EdgeSettings:
         if sync_interval_sec < 0:
             raise ValueError("AGZS_SYNC_INTERVAL_SEC должен быть >= 0")
 
+        tank_poll_interval_sec = float(
+            os.environ.get("AGZS_TANK_POLL_INTERVAL_SEC", "30.0").strip() or "30.0"
+        )
+        if tank_poll_interval_sec < 0:
+            raise ValueError("AGZS_TANK_POLL_INTERVAL_SEC должен быть >= 0")
+
+        raw_tank_cap = os.environ.get("AGZS_TANK_CAPACITY_LITERS", "").strip()
+        tank_capacity_liters: float | None = None
+        if raw_tank_cap:
+            tank_capacity_liters = float(raw_tank_cap)
+            if tank_capacity_liters <= 0:
+                raise ValueError("AGZS_TANK_CAPACITY_LITERS должен быть больше 0")
+
         shift_start_hour = int(os.environ.get("AGZS_SHIFT_START_HOUR", "8").strip() or "8")
         if shift_start_hour < 0 or shift_start_hour > 23:
             raise ValueError("AGZS_SHIFT_START_HOUR должен быть в диапазоне 0..23")
@@ -294,6 +310,10 @@ class EdgeSettings:
         monitor_refresh_sec = float(os.environ.get("AGZS_MONITOR_REFRESH_SEC", "2.0").strip() or "2.0")
         if monitor_refresh_sec <= 0:
             raise ValueError("AGZS_MONITOR_REFRESH_SEC должен быть больше 0")
+
+        monitor_recent_limit = int(os.environ.get("AGZS_MONITOR_RECENT_LIMIT", "8").strip() or "8")
+        if monitor_recent_limit < 0:
+            raise ValueError("AGZS_MONITOR_RECENT_LIMIT должен быть >= 0")
 
         monitor_kiosk = _parse_bool(os.environ.get("AGZS_MONITOR_KIOSK"), default=False)
         currency_symbol = os.environ.get("AGZS_CURRENCY", "₸").strip() or "₸"
@@ -348,9 +368,12 @@ class EdgeSettings:
             dispenser_map=dispenser_map,
             sync_enabled=sync_enabled,
             sync_interval_sec=sync_interval_sec,
+            tank_poll_interval_sec=tank_poll_interval_sec,
+            tank_capacity_liters=tank_capacity_liters,
             shift_start_hour=shift_start_hour,
             shift_hours=shift_hours,
             monitor_refresh_sec=monitor_refresh_sec,
+            monitor_recent_limit=monitor_recent_limit,
             monitor_kiosk=monitor_kiosk,
             currency_symbol=currency_symbol,
             update_channel=update_channel,
